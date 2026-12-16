@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {exportFile} from '../src/exports.js';
 import {analyze} from '../src/engine.js';
 import {newWorkspace} from '../src/workflow.js';
-import {sampleResume} from '../src/data.js';
+import {PRESETS,sampleResume} from '../src/data.js';
 
-const input={...newWorkspace('2026-10-27').draft,text:sampleResume('aero',true)};
+const input={...newWorkspace('2026-10-27').draft,text:sampleResume('aero',true),domain:'aero',jd:PRESETS.aero.jd};
 const result=analyze(input);
 test('resume export preserves exact reviewed text and line breaks',()=>{
   const file=exportFile('resume',{result,text:input.text,applicationReviewed:true});

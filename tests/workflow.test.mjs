@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import {newWorkspace,restoreWorkspace,isReviewStale,validateReview,reviewTasks,changeDomain} from '../src/workflow.js';
 import {platformGuide,recruiterOutcome,PLATFORM_GUIDES} from '../src/recruiter.js';
 import {analyze} from '../src/engine.js';
+import {analyzeGeneral} from '../src/general-review.js';
 import {PRESETS,sampleResume} from '../src/data.js';
 
 const day='2026-10-27';
-const draft=(strong=true)=>({...newWorkspace(day).draft,text:sampleResume('aero',strong)});
+const draft=(strong=true)=>({...newWorkspace(day).draft,text:sampleResume('aero',strong),domain:'aero',jd:PRESETS.aero.jd});
 const result=(strong=true,extra={})=>analyze({...draft(strong),...extra});
 
 test('new workspace begins empty, with no invented review or confirmed answers',()=>{
-  const w=newWorkspace(day);assert.equal(w.draft.text,'');assert.equal(w.analysisInputs,null);assert.equal(w.applicationReviewed,false);assert.ok(validateReview(w.draft).startsWith('Add your resume'));
+  const w=newWorkspace(day);assert.equal(w.draft.text,'');assert.equal(w.draft.jd,'');assert.equal(w.draft.domain,'general');assert.equal(w.analysisInputs,null);assert.equal(w.applicationReviewed,false);assert.ok(validateReview(w.draft).startsWith('Add your resume'));
 });
 test('resume and JD edits invalidate the analyzed snapshot independently',()=>{
   const original=draft();assert.equal(isReviewStale(original,original),false);
@@ -41,14 +42,24 @@ test('damaged session values are safely normalized',()=>{
   const restored=restoreWorkspace({version:2,draft:{...draft(),asOf:null,application:{allowedYears:3},extraction:{issues:[],pages:'bad'}}},day);
   assert.equal(restored.draft.asOf,day);assert.equal(typeof restored.draft.application.allowedYears,'string');assert.deepEqual(restored.draft.extraction.pages,[]);assert.doesNotThrow(()=>analyze(restored.draft));
 });
-test('changing a domain updates example JDs and preserves a custom JD',()=>{
-  const a=changeDomain(draft(),'ev');assert.equal(a.jd,PRESETS.ev.jd);assert.equal(a.domain,'ev');
+test('changing a career area never fills or replaces a job description',()=>{
+  const a=changeDomain(newWorkspace(day).draft,'ev');assert.equal(a.jd,'');assert.equal(a.domain,'ev');
   const custom={...draft(),jd:'My specific robotics vacancy'};assert.equal(changeDomain(custom,'robotics').jd,custom.jd);
 });
-test('review validation explains missing JD and invalid recruiter criteria',()=>{
-  assert.match(validateReview({...draft(),jd:' '}),/job description/);
+test('review validation allows no JD and checks a custom career area',()=>{
+  assert.equal(validateReview({...draft(),jd:' '}),null);
+  assert.match(validateReview({...draft(),domain:'custom',customDomain:''}),/career area/);
+  assert.equal(validateReview({...draft(),domain:'custom',customDomain:'Data science',jd:''}),null);
   assert.match(validateReview({...draft(),criteria:['One']}),/3–5/);
   assert.equal(validateReview(draft()),null);
+});
+test('general review reports observable document details without a score',()=>{
+  const review=analyzeGeneral({...newWorkspace(day).draft,text:'A Person\nExperience\n- Built a dashboard\nSkills\nSQL',domain:'custom',customDomain:'Data science'});
+  assert.equal(review.mode,'general');assert.equal(review.bulletCount,1);assert.deepEqual(review.headings,['Experience','Skills']);assert.equal('total' in review,false);
+});
+test('custom career review compares JD words literally without scoring',()=>{
+  const review=analyzeGeneral({...newWorkspace(day).draft,text:'Built a dashboard using Python',jd:'Python and Tableau dashboards',domain:'custom',customDomain:'Analytics'});
+  assert.ok(review.sharedTerms.includes('python'));assert.ok(review.jdOnlyTerms.includes('tableau'));assert.equal('total' in review,false);
 });
 test('recommended actions link weak-resume findings to specific tools',()=>{
   const actions=reviewTasks(result(false));assert.ok(actions.some(a=>a.destination==='pipeline'));assert.ok(actions.some(a=>a.id==='anchoring'&&a.check===2));assert.ok(actions.every(a=>a.title&&a.detail&&a.action));

@@ -1,12 +1,50 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useId,useRef,useState} from 'react';
 import {Check,Clipboard,Search,AlertCircle} from 'lucide-react';
 
 export function Badge({children,tone='neutral',dot=false}) {
   return <span className={`badge ${tone}`}>{dot&&<i aria-hidden="true"/>}{children}</span>;
 }
 export function Button({children,onClick,kind='',disabled=false,type='button',...props}) {
-  return <button type={type} className={`button ${kind}`} onClick={onClick} disabled={disabled} {...props}>{children}</button>;
+  const bloomRef=useRef(null);
+  const animationRef=useRef(null);
+
+  function handleClick(event){
+    const bloom=bloomRef.current;
+    if(bloom&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const bounds=event.currentTarget.getBoundingClientRect();
+      const x=event.detail?event.clientX-bounds.left:bounds.width/2;
+      const y=event.detail?event.clientY-bounds.top:bounds.height/2;
+      const diameter=2*Math.hypot(Math.max(x,bounds.width-x),Math.max(y,bounds.height-y));
+      Object.assign(bloom.style,{left:`${x}px`,top:`${y}px`,width:`${diameter}px`,height:`${diameter}px`});
+      animationRef.current?.cancel();
+      animationRef.current=bloom.animate(
+        [{transform:'translate(-50%, -50%) scale(.08)',opacity:.2},
+         {transform:'translate(-50%, -50%) scale(1)',opacity:0}],
+        {duration:420,easing:'cubic-bezier(.2,.65,.3,1)'},
+      );
+    }
+    onClick?.(event);
+  }
+
+  return <button type={type} className={`button ${kind}`} onClick={handleClick} disabled={disabled} data-press-feedback="" {...props}>
+    {children}<span className="button-bloom" aria-hidden="true"><span ref={bloomRef}/></span>
+  </button>;
 }
+// VantaUI Textarea's inset label and counter, with a separate scrolling editor.
+export function TextareaField({id,label,detail,action,fieldClassName='',...props}){
+  const generatedId=useId();
+  const fieldId=id??generatedId;
+
+  return <div className={`field-shell textarea-field ${fieldClassName}`}>
+    <div className="field-heading">
+      <label htmlFor={fieldId}>{label}</label>
+      {detail&&<span>{detail}</span>}
+      {action}
+    </div>
+    <textarea id={fieldId} {...props}/>
+  </div>;
+}
+
 export function Panel({title,subtitle,action,children,className=''}) {
   return <section className={`panel ${className}`}><div className="panel-head"><div><h3>{title}</h3>{subtitle&&<p>{subtitle}</p>}</div>{action}</div>{children}</section>;
 }

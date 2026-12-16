@@ -209,7 +209,7 @@ export function analyze({text,jd,domain='aero',extraction={},application=DEFAULT
   const layoutPass=!extraction.collision&&!extraction.headerFooterContact&&!structuredRisk&&!document.creative.length&&dateCoverage===1&&contactCount===5;
   const checklist=[
     {title:'Notepad & layout audit',pass:layoutPass,detail:layoutPass?'The extraction stream, canonical zones and dates pass the configured checks.':'Inspect the raw stream and resolve the structural findings.'},
-    {title:'Dual-token technical keywords',pass:dualSkills.length>0&&dualPassed===dualSkills.length,detail:`${dualPassed} of ${dualSkills.length} JD concepts include both the full phrase and acronym.`},
+    {title:'Dual-token technical keywords',pass:dualPassed===dualSkills.length,detail:dualSkills.length?`${dualPassed} of ${dualSkills.length} JD concepts include both the full phrase and acronym.`:'This job description has no recognized full phrase and acronym pairs to check.'},
     {title:'Contextual skill anchoring',pass:matched.length>0&&anchoredMatched.length===matched.length&&impact>=0.6,detail:`${anchoredMatched.length} of ${matched.length} matched skills have dated bullet evidence; ${Math.round(impact*100)}% of bullets contain all four impact elements.`},
     {title:'Target headline & top tokens',pass:titleMatch&&headlineCoverage===1,detail:`${titleMatch?'Target title found':'Target title missing'}; ${Math.round(headlineCoverage*100)}% of the top JD tokens appear near the top.`},
     {title:'Portfolio & follow-up readiness',pass:contact.PortfolioInHeader,detail:contact.PortfolioInHeader?'A portfolio URL is present near the top; a draft follow-up kit is ready.':'Add a visual engineering portfolio URL to the main-body contact block.'}

@@ -154,3 +154,24 @@ test('real sample PDFs: native text geometry and high/low scores differ',async()
     }finally{await loadingTask.destroy();}
   }
 });
+
+test('PDF upload extracts ordered text when streams only expose getReader',async()=>{
+  const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const data=new Uint8Array(await readFile(new URL('../public/samples/anchored-aero.pdf',import.meta.url)));
+  const task=pdfjs.getDocument({data,useSystemFonts:true,isEvalSupported:false});
+  try {
+    const pdf=await task.promise;
+    const page=await pdf.getPage(1);
+    const expected=(await page.getTextContent()).items.map(item=>item.str);
+    const streamTextContent=page.streamTextContent.bind(page);
+    page.streamTextContent=params=>{
+      const stream=streamTextContent(params);
+      return {getReader:()=>stream.getReader()};
+    };
+    const {extraction}=await extractPDFDocument(pdf,pdfjs);
+    assert.ok(expected.length>0);
+    assert.deepEqual(extraction.segments[0].segments.map(segment=>segment.text),expected);
+  } finally {
+    await task.destroy();
+  }
+});

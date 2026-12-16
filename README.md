@@ -14,9 +14,9 @@
 
 A resume can look excellent on a page and still lose its structure when parsed. A list of tools can look impressive and still leave a recruiter asking where you used them. Shortlist makes those gaps visible, with source text, dated evidence and a clear next action.
 
-Upload a resume, compare it with a role, inspect the findings, and improve a working draft. The interface stays simple: white pages, black buttons, readable typography and three steps.
+Upload a resume, review the findings, preview wording fixes, and compare your revised CV with live European job listings. Job matches reads up to three pages from Arbeitnow, ranks listings by recognized skill overlap, and exports up to 25 matches with their evidence and links as an Excel workbook.
 
-> **Current scope:** the interface welcomes everyone. The curated skill library, sample roles and eligibility defaults currently focus on Indian mechanical engineering candidates across aerospace, EV, UAV and robotics. Other disciplines need human review of skill coverage and scenario settings.
+> **Current scope:** a new workspace starts with a general, unscored resume review and an empty, optional job description. Users can choose any career area. A custom career area with a JD gets a literal word comparison, not specialist scoring. The detailed skill library, score and ATS scenarios currently focus on Indian mechanical engineering candidates across aerospace, EV, UAV and robotics.
 
 ## Get started
 
@@ -148,7 +148,7 @@ For module responsibilities, source-position mapping, score execution and state 
 
 ## Privacy
 
-The application processes resume content in your browser. Its code makes no remote parsing, AI-model or vendor-ATS requests. It fetches its own sample documents when you choose an example.
+The application processes resume content in your browser. Its code makes no remote parsing, AI-model or vendor-ATS requests. It fetches its own sample documents when you choose an example. Opening Job matches requests public listings from Arbeitnow. The requests contain no resume text or search filters.
 
 Draft text, extraction data, previews and the last analyzed input are stored in **this tab's `sessionStorage`**. This is browser storage, not encrypted document storage; browser session restoration may retain it. **Start over** clears the active workspace and offers a brief Undo. Exports stay under your control.
 

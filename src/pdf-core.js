@@ -21,13 +21,30 @@ export function inspectPDFOperators(operators,pdfjs,text,baseOffset,page){
   return findings;
 }
 
+// Read chunks explicitly so WebKit versions without async-iterable streams can
+// extract the same items, in the same order, as PDF.js getTextContent().
+async function readPageItems(page, isPureXfa) {
+  if (isPureXfa) return (await page.getTextContent()).items;
+  const reader = page.streamTextContent().getReader();
+  const items = [];
+  try {
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) return items;
+      items.push(...value.items);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 // Shared by the browser and integration tests; renderPage supplies the platform canvas.
 export async function extractPDFDocument(pdf,pdfjs,{name='Resume.pdf',renderPage}={}){
   if(pdf.numPages>30)throw new Error('This PDF has more than 30 pages. Upload the resume rather than a portfolio.');
   const pages=[],streams=[],hyperlinks=[],headerHyperlinks=[],forensicFindings=[];let tables=0,drawings=0,imageCount=0,offset=0,previewBytes=0,visibilityInspected=false;
   for(let p=1;p<=pdf.numPages;p++){
-    const page=await pdf.getPage(p),viewport=page.getViewport({scale:1}),content=await page.getTextContent({includeMarkedContent:false}),segments=[];let stream='';
-    for(const [order,item]of content.items.entries()){
+    const page=await pdf.getPage(p),viewport=page.getViewport({scale:1}),items=await readPageItems(page,pdf.isPureXfa),segments=[];let stream='';
+    for(const [order,item]of items.entries()){
       if(!('str'in item))continue;
       const transform=pdfjs.Util.transform(viewport.transform,item.transform),height=Math.hypot(transform[2],transform[3])||item.height,start=offset+stream.length;
       segments.push({text:item.str,x:transform[4],y:transform[5]-height,width:item.width,height,order,font:item.fontName,start,end:start+item.str.length});

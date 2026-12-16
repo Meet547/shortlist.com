@@ -9,18 +9,24 @@
     "test": "node --test tests/*.test.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "check:docs": "node scripts/check-docs.mjs",
-    "fixtures": "python3 scripts/generate_fixtures.py && python3 scripts/generate_integrity_fixtures.py"
+    "fixtures": "python3 scripts/generate_fixtures.py && python3 scripts/generate_integrity_fixtures.py",
+    "deploy": "cf deploy"
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.1",
     "fflate": "^0.8.2",
+    "he": "^2.0.0",
     "lucide-react": "^0.468.0",
     "pdfjs-dist": "6.2.108",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0",
     "@napi-rs/canvas": "0.1.100",
-    "vite": "^6.1.0"
+    "cf": "^1.1.0",
+    "typescript": "^7.0.2",
+    "vite": "^7.3.8"
   },
   "description": "Browser-local resume diagnostics with source evidence, explainable scoring and ATS workflow simulations.",
   "license": "MIT",
