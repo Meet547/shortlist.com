@@ -1,3 +1,4 @@
+import {CAREER_AREAS} from './career-areas.js';
 // App-owned ontology IDs are deliberately distinct from proprietary vendor IDs.
 const concept = (id, name, aliases, domains, full = '', acronym = '') => ({ id: `ENG:${id}`, name, aliases: [name, ...aliases], domains, full, acronym });
 export const SKILLS = [
@@ -87,6 +88,15 @@ export const PRESETS = {
   uav: {label:'Drones & UAV',short:'Drones & UAV',title:'UAV Airframe & Composites Intern',company:'a UAV hardware team',description:'Airframes, composites & flight systems',companies:'IdeaForge · Garuda · Asteria · EndureAir',tokens:['SOLIDWORKS','CFRP','FEA','PX4','UAV Airframe Design'],jd:`UAV Airframe & Composites Intern\nMinimum qualifications\n- B.E. / B.Tech Mechanical or Aerospace Engineering, graduating 2025 or 2026.\n- SOLIDWORKS, UAV airframe design and Carbon Fiber Reinforced Polymer (CFRP).\n- Finite Element Analysis (FEA) with ANSYS Mechanical and landing gear impact analysis.\nPreferred qualifications\n- PX4, ArduPilot, Pixhawk and MAVLink integration.\n- Vertical Take-Off and Landing (VTOL), BLDC motor and propeller thrust-to-weight optimization.\n- Vacuum bagging, ANSYS Fluent, XFLR5 and DGCA type certification.\nSix months full-time availability and relocation to Bengaluru or NCR.\nIllustrative role brief; not an active vacancy.`},
   robotics: {label:'Robotics & Automation',short:'Robotics',title:'Robotics Mechanical Design Engineer',company:'a robotics engineering team',description:'Mechanisms, mechatronics & autonomous systems',companies:'Addverb · GreyOrange · Ati Motors · Unbox Robotics',tokens:['SOLIDWORKS','ROS 2','Kinematics','GD&T','AMR'],jd:`Robotics Mechanical Design Engineer — Graduate\nMinimum qualifications\n- B.E. / B.Tech Mechanical or Mechatronics Engineering, 2025 or 2026 graduate.\n- SOLIDWORKS, Geometric Dimensioning and Tolerancing (GD&T), gearbox design and actuator sizing.\n- Kinematics, Autonomous Mobile Robot (AMR) chassis design and Robot Operating System (ROS 2).\nPreferred qualifications\n- End-of-Arm Tooling (EOAT), Unified Robot Description Format (URDF), Gazebo and Python / C++.\n- MATLAB / Simulink, LiDAR packaging, sheet metal design and Finite Element Analysis (FEA).\nImmediate joining, six months full-time availability and willingness to relocate.\nIllustrative role brief; not an active vacancy.`}
 };
+
+for(const area of CAREER_AREAS){
+  PRESETS[area.id]={...area,short:area.label,title:area.label,company:'the hiring team',description:area.label,jd:area.label+'\nRequired qualifications\n- Experience with '+area.tokens.join(', ')+'.'};
+  for(const name of area.tokens){
+    const existing=SKILLS.find(skill=>skill.aliases.some(alias=>alias.toLowerCase()===name.toLowerCase()));
+    if(existing){existing.domains.push(area.id);continue;}
+    SKILLS.push(concept(name.toLowerCase().replace(/[^a-z0-9]/g,''),name,[],[area.id]));
+  }
+}
 
 const sampleProjects = {
  aero: `INTERNSHIPS\nOrbital Works — Mechanical Design Intern | Bengaluru, Karnataka | Jan 2026 – Jul 2026\n- Designed cryogenic feed systems in SOLIDWORKS with Geometric Dimensioning and Tolerancing (GD&T), reducing valve assembly mass by 18%.\n- Validated a propulsion systems bracket using Finite Element Analysis (FEA) in ANSYS Mechanical, achieving a Factor of Safety (FOS) of 1.85 under 4g load.\n- Simulated regenerative cooling nozzle channels using Computational Fluid Dynamics (CFD) in ANSYS Fluent, reducing pressure drop by 14 kPa.\n\nENGINEERING PROJECTS\nFormula Student Team — Structures Lead | Pune, Maharashtra | Aug 2025 – Dec 2025\n- Optimized a Carbon Fiber Reinforced Polymer (CFRP) monocoque in SOLIDWORKS using Design for Manufacturability (DFM), reducing frame mass by 4.2 kg.\n- Fabricated a propulsion systems test fixture in SOLIDWORKS, achieving a machining tolerance of 0.05 mm.`,

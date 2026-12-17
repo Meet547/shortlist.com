@@ -1,79 +1,169 @@
-import React,{useEffect,useMemo,useRef,useState} from 'react';
+import {ReviewTabs} from './review-tabs.jsx';
+import {ImproveFlow} from './improve-flow.jsx';
+import {AtsComparison} from './ats-comparison.jsx';
+import {SiteFooter} from './site-footer.jsx';
+import {useInteractionFeedback} from './interaction-feedback.jsx';
+import {CareerPicker} from './career-picker.jsx';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {ArrowRight,ArrowLeft,ArrowUpRight,ArrowDownToLine,Check,ChevronDown,ChevronRight,FileText,Upload,LockKeyhole,ListChecks,Info,X,RefreshCw,RotateCcw,HelpCircle,Braces} from 'lucide-react';
+import {ArrowRight,ArrowLeft,ArrowDownToLine,Check,ChevronDown,ChevronRight,FileText,Upload,LockKeyhole,ListChecks,Info,X,RefreshCw,RotateCcw,HelpCircle,Braces} from 'lucide-react';
 import {PRESETS} from './data.js';
-import {analyze} from './engine.js';
-import {analyzeGeneral} from './general-review.js';
-import {parseFile,textExtraction} from './parsers.js';
-import {STEPS,REVIEW_TABS,newWorkspace,restoreWorkspace,isReviewStale,validateReview,reviewTasks,changeDomain} from './workflow.js';
+import {parseFile} from './resume-tasks.js';
+import {textExtraction} from './resume-input.js';
+import {useResumeAnalysis} from './use-resume-analysis.js';
+import {STEPS,REVIEW_TABS,JOB_DESCRIPTION_REQUIRED,advanceReview,newWorkspace,restoreWorkspace,isReviewStale,validateReview,changeDomain} from './workflow.js';
 import {Badge,Button,Panel,Notice,TextareaField} from './ui.jsx';
-import {PillarDetails,Pipeline,Skills,SearchLab,Checklist,Methodology} from './detail-views.jsx';
-import {RecruiterView} from './recruiter-view.jsx';
-import {SecurityInspector,ScoreAudit} from './inspection-views.jsx';
+import {Pipeline,Skills,Methodology} from './detail-views.jsx';
+import {ExtractionInspector,SecurityInspector} from './inspection-views.jsx';
+import {skillEvidence} from './improvement.js';
 import {exportFile,requestDownload} from './exports.js';
 import './styles.css';
 import './workspace.css';
 import {JobView} from './job-view.jsx';
 import {WorkspaceIntro} from './workspace-intro.jsx';
-import {ResumeCleanup} from './resume-cleanup.jsx';
 import {ResumeUploadOutline} from './resume-upload-outline.jsx';
 import {LoadingScreen,WorkspaceOpening} from './loading-screen.jsx';
 import {ErrorBoundary} from './error-boundary.jsx';
+import {SiteLink,SiteNavigation,useSiteNavigation} from './site-navigation.jsx';
+import {ProductPages} from './site-pages.jsx';
+import {useAccount} from './account-auth.js';
+import {SaveReview} from './review-history.jsx';
+import './disclosures.css';
 
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const readSession=()=>{try{return JSON.parse(sessionStorage.getItem('shortlist-session')||'null');}catch{return null;}};
+function draftWithText(draft,text){
+  const {extraction}=draft;
+  if(text===draft.text)return draft;
+  return {...draft,text,extraction:extraction.type==='text'?extraction:{
+    ...textExtraction('Edited resume text'),sourceFile:extraction.name,
+    issues:[{code:'edited-draft',severity:'info',message:'Text changed after extraction. Upload the revised PDF or DOCX to verify its layout again.'}]
+  }};
+}
 
 function App(){
+  useInteractionFeedback();
+  const {path,navigate:navigateSite}=useSiteNavigation();
+  const account=useAccount();
+  const inWorkspace=path==='/';
   const [workspace,setWorkspace]=useState(()=>restoreWorkspace(readSession(),today()));
-  const [step,setStep]=useState(()=>workspace.analysisInputs?'review':'setup');
-  const [reviewTab,setReviewTab]=useState('summary');
-  const [help,setHelp]=useState(false),[fixIndex,setFixIndex]=useState(0);
+  const [step,setStep]=useState(()=>workspace.resumeApproved?'ats':workspace.analysisInputs?'review':'setup');
+  const [reviewSelection,setReviewTab]=useState(null);
+  const [documentView,setDocumentView]=useState(null);
+  const [help,setHelp]=useState(false);
   const [busy,setBusy]=useState(false),[busyMessage,setBusyMessage]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState('');
-  const [previousScore,setPreviousScore]=useState(null),[selectedPlatform,setSelectedPlatform]=useState('general'),[undoWorkspace,setUndoWorkspace]=useState(null);
+  const [undoWorkspace,setUndoWorkspace]=useState(null);
   const [uploadCompletion,setUploadCompletion]=useState(0),[draggingResume,setDraggingResume]=useState(false);
   const uploadRef=useRef(null),uploadButtonRef=useRef(null),operationRef=useRef(0);
-  const {draft,analysisInputs,company,isExample,applicationReviewed}=workspace;
+  const focusComparison=useRef(false);
+  const {draft,analysisInputs,company,isExample,applicationReviewed,reviewedSections,resumeApproved,atsChecked,atsBaselineText}=workspace;
   const {text,jd,domain,customDomain,extraction,application,asOf,criteria}=draft;
-  const result=useMemo(()=>analysisInputs?(!PRESETS[analysisInputs.domain]||!analysisInputs.jd.trim()?analyzeGeneral(analysisInputs):analyze(analysisInputs)):null,[analysisInputs]);
+  const review=useResumeAnalysis(analysisInputs);
+  const result=review?.result;
+  const baselineInput=useMemo(()=>step==='ats'&&result?.jdInfo&&atsBaselineText!==null
+    ?{...analysisInputs,text:atsBaselineText,extraction:textExtraction()} : null,[step,result,analysisInputs,atsBaselineText]);
+  const baseline=useResumeAnalysis(baselineInput);
+  const atsBaseline=baseline?.result;
+  const baselinePending=Boolean(baselineInput&&!baseline);
+  const textInput=useCallback(value=>draftWithText(draft,value),[draft]);
+  const firstPending=REVIEW_TABS.find(tab=>!reviewedSections.includes(tab.id));
+  const reviewComplete=Boolean(result)&&!firstPending;
+  const reviewTab=reviewSelection??firstPending?.id??'summary';
+  const reviewAdvance=advanceReview(reviewedSections,reviewTab);
   const stale=isReviewStale(draft,analysisInputs);
+  const canReview=Boolean(result)&&Boolean(jd.trim())&&(step!=='setup'||!stale);
+  const canCompare=canReview&&reviewComplete&&resumeApproved;
+  const canFindJobs=canCompare&&atsChecked&&!stale&&!baselinePending;
   const readingResume=busy&&busyMessage==='Reading your resume';
+  const jobDescriptionError=step==='setup'&&error===JOB_DESCRIPTION_REQUIRED;
 
   useEffect(()=>{
     try{sessionStorage.setItem('shortlist-session',JSON.stringify(workspace));}
     catch{setNotice('This tab’s storage is full. Your draft is still open; export it before closing the tab.');}
   },[workspace]);
   useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>setNotice(''),(notice==='Workspace cleared for this tab.'||notice.startsWith('Loaded fictional audit'))?10000:4500);return()=>clearTimeout(timer);},[notice]);
-  const setDraft=(key,value)=>setWorkspace(w=>({...w,draft:{...w.draft,[key]:value}}));
+  useEffect(()=>{
+    if(step!=='ats'||!result||!focusComparison.current)return;
+    focusComparison.current=false;
+    document.getElementById('ats-heading')?.focus({preventScroll:true});
+  },[step,result]);
+  const setDraft=(key,value)=>setWorkspace(w=>({...w,draft:{...w.draft,[key]:value},atsChecked:false}));
   const setCompany=value=>setWorkspace(w=>({...w,company:value}));
   const setCriteria=value=>setDraft('criteria',value);
-  const setApplication=value=>setWorkspace(w=>({...w,applicationReviewed:false,draft:{...w.draft,application:value}}));
-  function go(next,preferredCheck=null){if(next!=='setup'&&!result)return;if(next==='improve'&&result.mode!=='general'){const firstIncomplete=result.checklist.findIndex(check=>!check.pass);setFixIndex(preferredCheck??(firstIncomplete>=0?firstIncomplete:4));}setStep(next);setHelp(false);setError('');window.scrollTo({top:0,behavior:'instant'});}
-  function navigate(destination,check=0){
-    if(destination==='improve'||destination==='checklist'){go('improve',check);return;}
-    if(destination==='workbench'||destination==='setup'){go('setup');return;}
-    if(destination==='methodology'){setHelp(true);window.scrollTo({top:0,behavior:'instant'});return;}
-    if(destination==='application'){setReviewTab('platforms');go('review');return;}
-    setReviewTab(['summary','skills','platforms','pipeline','security'].includes(destination)?destination:'summary');go('review');
+  const setApplication=value=>setWorkspace(w=>({...w,applicationReviewed:false,atsChecked:false,draft:{...w.draft,application:value}}));
+  function setJobDescription(value){
+    setWorkspace(w=>({...w,draft:{...w.draft,jd:value,criteria:null},atsChecked:false}));
+    if(jobDescriptionError&&value.trim())setError('');
   }
-  function runReview(destination=step,confirmAnswers=false){
-    const validation=validateReview(draft);
-    if(validation){setError(validation);return false;}
-    setPreviousScore(result?.total??null);
-    setWorkspace(w=>({...w,analysisInputs:w.draft,applicationReviewed:confirmAnswers||w.applicationReviewed}));
-    setError('');setNotice('Review updated. The findings now match your latest draft.');
+  function go(next){
+    if(next!=='setup'&&!canReview)return;
+    if(next==='improve'&&!reviewComplete)return;
+    if(next==='ats'&&!canCompare)return;
+    if(next==='jobs'&&!canFindJobs)return;
+    setStep(next);setHelp(false);setError('');window.scrollTo({top:0,behavior:'instant'});
+  }
+  function navigate(destination){
+    if(destination==='pipeline')setDocumentView('parsed');
+    setReviewTab(destination==='skills'&&reviewedSections.includes('summary')?'skills':'summary');
+    go('review');
+  }
+  function openFromFooter(showGuide){
+    setHelp(showGuide);
+    if(showGuide)navigateSite('/');
+    window.scrollTo({top:0,behavior:'instant'});
+    requestAnimationFrame(()=>{
+      const heading=document.querySelector('.workspace:not([hidden]) h1');
+      if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+    });
+  }
+  function runReview(destination=step,confirmAnswers=false,nextDraft=draft,progress={}){
+    const validation=validateReview(nextDraft);
+    if(validation){
+      setError(validation);
+      if(destination==='setup'&&validation===JOB_DESCRIPTION_REQUIRED)document.getElementById('job-description')?.focus();
+      return false;
+    }
+    const newReview=destination==='setup'&&stale;
+    setWorkspace(w=>({...w,draft:nextDraft,analysisInputs:nextDraft,applicationReviewed:confirmAnswers||w.applicationReviewed,
+      ...(newReview?{reviewedSections:[],resumeApproved:false,atsChecked:false,atsBaselineText:null}:progress)}));
+    setError('');
     setStep(destination==='setup'?'review':destination);setHelp(false);
-    if(destination==='setup'){setReviewTab('summary');window.scrollTo({top:0,behavior:'instant'});}
+    if(destination==='setup'){setReviewTab('summary');setDocumentView(null);window.scrollTo({top:0,behavior:'instant'});}
     return true;
   }
+  function finishReviewSection(){
+    const {sections,next}=reviewAdvance;
+    setWorkspace(w=>({...w,reviewedSections:sections,
+      atsBaselineText:!next&&!w.resumeApproved?w.atsBaselineText??result.security.scoreText:w.atsBaselineText}));
+    if(next)setReviewTab(next);
+    else setStep('improve');
+    setError('');
+    window.scrollTo({top:0,behavior:'instant'});
+    requestAnimationFrame(()=>{
+      const target=next?'.review-tabs [aria-selected="true"]':'#improve-heading';
+      document.querySelector(target)?.focus({preventScroll:true});
+    });
+  }
+  function approveResume(value){
+    const approved=runReview('ats',false,draftWithText(draft,value),{
+      resumeApproved:true,atsChecked:true,atsBaselineText:atsBaselineText??result.security.scoreText
+    });
+    if(approved){
+      focusComparison.current=true;
+      setNotice('Resume applied.');
+      window.scrollTo({top:0,behavior:'instant'});
+    }
+    return approved;
+  }
   function editText(value){
-    setWorkspace(w=>({...w,draft:{...w.draft,text:value,extraction:w.draft.extraction.type==='text'?w.draft.extraction:{...textExtraction('Edited resume text'),sourceFile:w.draft.extraction.name,issues:[{code:'edited-draft',severity:'info',message:'Text changed after extraction. Upload the revised PDF or DOCX to verify its layout again.'}]}}}));
+    setWorkspace(w=>value===w.draft.text?w:{...w,draft:draftWithText(w.draft,value),resumeApproved:false,atsChecked:false});
   }
   async function readFile(file){
     if(!file||busy)return;
     const operation=++operationRef.current;setBusyMessage('Reading your resume');setBusy(true);setError('');setUploadCompletion(0);
     try{
       const parsed=await parseFile(file);if(operation!==operationRef.current)return;
-      setWorkspace(w=>({...w,isExample:false,draft:{...w.draft,text:parsed.text,extraction:parsed.extraction}}));
+      setWorkspace(w=>({...w,isExample:false,draft:{...w.draft,text:parsed.text,extraction:parsed.extraction},resumeApproved:false,atsChecked:false}));
       setUploadCompletion(operation);
       setNotice('Resume ready. Check the target role, then review it.');
     }catch(e){if(operation===operationRef.current)setError(e.message);}
@@ -82,14 +172,14 @@ function App(){
   async function loadExample(strong=true){
     if(busy)return;const operation=++operationRef.current;setBusyMessage('Opening the fictional sample');setBusy(true);setError('');
     try{
-      const sampleDomain=PRESETS[domain]?domain:'aero';
+      const sampleDomain=['aero','ev','uav','robotics'].includes(domain)?domain:'aero';
       const response=await fetch(`/samples/${strong?'anchored':'orphan'}-${sampleDomain}.pdf`);
       if(!response.ok)throw new Error('Could not load the example. You can still upload a resume or paste text.');
       const parsed=await parseFile(new File([await response.blob()],`${strong?'structured':'two-column'}-example.pdf`,{type:'application/pdf'}));
       if(operation!==operationRef.current)return;
       const exampleInputs={...draft,text:parsed.text,extraction:parsed.extraction,domain:sampleDomain,jd:PRESETS[sampleDomain].jd,criteria:null};
-      setPreviousScore(result?.total??null);
-      setWorkspace(w=>({...w,isExample:true,applicationReviewed:false,draft:exampleInputs,analysisInputs:exampleInputs}));
+      setWorkspace(w=>({...w,isExample:true,applicationReviewed:false,draft:exampleInputs,analysisInputs:exampleInputs,reviewedSections:[],resumeApproved:false,atsChecked:false,atsBaselineText:null}));
+      setDocumentView(null);
       setStep('review');setReviewTab('summary');setNotice('Showing a fictional example. Choose Resume & role to add your own document.');window.scrollTo({top:0,behavior:'instant'});
     }catch(e){if(operation===operationRef.current)setError(e.message);}
     finally{if(operation===operationRef.current)setBusy(false);}
@@ -100,37 +190,47 @@ function App(){
       const parsed=await parseFile(new File([await response.blob()],`security-audit-demo.${type}`,{type:type==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));
       if(operation!==operationRef.current)return;
       const inputs={...draft,text:parsed.text,extraction:parsed.extraction,jd:PRESETS.aero.jd,domain:'aero',criteria:null};
-      setUndoWorkspace({workspace,step,reviewTab});setWorkspace(w=>({...w,isExample:true,applicationReviewed:false,draft:inputs,analysisInputs:inputs}));setStep('review');setReviewTab('security');setNotice('Loaded fictional audit test document. Undo restores your previous draft.');
+      setUndoWorkspace({workspace,step,reviewTab,documentView});setWorkspace(w=>({...w,isExample:true,applicationReviewed:false,draft:inputs,analysisInputs:inputs,reviewedSections:[],resumeApproved:false,atsChecked:false,atsBaselineText:null}));setStep('review');setReviewTab('summary');setDocumentView('security');setNotice('Loaded fictional audit test document. Undo restores your previous draft.');
     }catch(error){if(operation===operationRef.current)setError(error.message);}finally{if(operation===operationRef.current)setBusy(false);}
   }
   function reset(){
-    setUndoWorkspace({workspace,step,reviewTab});++operationRef.current;setBusy(false);setUploadCompletion(0);setWorkspace(newWorkspace(today()));setStep('setup');setReviewTab('summary');setHelp(false);setPreviousScore(null);setError('');setSelectedPlatform('general');setNotice('Workspace cleared for this tab.');
+    setUndoWorkspace({workspace,step,reviewTab,documentView});++operationRef.current;setBusy(false);setUploadCompletion(0);setWorkspace(newWorkspace(today()));setStep('setup');setReviewTab('summary');setDocumentView(null);setHelp(false);setError('');setNotice('Workspace cleared for this tab.');
   }
   const common=result&&result.mode!=='general'?{result,navigate,editText,text,jd,domain,extraction,application,setApplication,company,setCompany,asOf,criteria,setCriteria}:null;
 
   return <div className="app">
-    {busy&&!readingResume&&<LoadingScreen message={busyMessage}/>}
+    {inWorkspace&&busy&&!readingResume&&<LoadingScreen message={busyMessage}/>}
     <header className="site-header"><div className="header-inner">
-      <a className="wordmark" href="#" onClick={e=>{e.preventDefault();go('setup');}}><span className="brand-icon" aria-hidden="true"><i/><i/><i/></span>shortlist<span>.</span></a>
-      <div className="header-actions">
-        <Button kind="header-action header-help" onClick={()=>{setHelp(!help);window.scrollTo({top:0,behavior:'instant'});}}>
+      <SiteLink className="wordmark" href="/" onClick={()=>{if(inWorkspace)go('setup');}}><span className="brand-icon" aria-hidden="true"><i/><i/><i/></span>shortlist<span>.</span></SiteLink>
+      <nav className="product-nav" aria-label="Main navigation">
+        {!inWorkspace&&<SiteLink className="product-workspace-link" href="/">Workspace</SiteLink>}
+        <SiteLink href="/pricing" aria-current={path==='/pricing'?'page':undefined}>Pricing</SiteLink>
+        <SiteLink className="product-account-link" href={account.session?'/account':'/login'}>{account.session?'Account':'Log in'}</SiteLink>
+      </nav>
+      {inWorkspace&&<div className="header-actions">
+        <Button kind="header-action header-help" data-guide-open={help} onClick={()=>{setHelp(!help);window.scrollTo({top:0,behavior:'instant'});}}>
           {help?<ArrowLeft size={15} aria-hidden="true"/>:<HelpCircle size={15} aria-hidden="true"/>}
           {help?'Workspace':'How it works'}
         </Button>
         <Button kind="header-action header-reset" onClick={reset} disabled={busy}>
           <RotateCcw size={14} aria-hidden="true"/>Start over
         </Button>
-      </div>
+      </div>}
     </div></header>
-    <div className="workspace">
-      <JourneyNav step={step} help={help} canReview={Boolean(result)} resumeReviewed={Boolean(result)&&!stale} onNavigate={go}/>
+    {!inWorkspace&&<ProductPages account={account}/>}
+    <div className="workspace" hidden={!inWorkspace}>
+      <JourneyNav step={step} help={help} canReview={canReview} reviewComplete={reviewComplete} stale={stale} canCompare={canCompare} canFindJobs={canFindJobs} onNavigate={go}/>
       <main id="main-content">
-        {error&&<Notice kind="error" action={<button onClick={()=>setError('')} aria-label="Dismiss error"><X size={16}/></button>}>{error}</Notice>}
-        {result&&stale&&!help&&<Notice kind="pending" action={<Button kind="small primary" onClick={()=>runReview(step)} disabled={busy}>Update review <RefreshCw size={13}/></Button>}>Update the review before exporting your latest draft.</Notice>}
+        {!help&&step!=='setup'&&analysisInputs&&!review&&<p role="status">Reviewing your resume…</p>}
+        {!help&&step!=='setup'&&review?.error&&<Notice kind="error" action={<Button onClick={()=>runReview(step,false,{...analysisInputs})}>Try again</Button>}>{review.error}</Notice>}
+        {error&&!jobDescriptionError&&<Notice kind="error" action={<button onClick={()=>setError('')} aria-label="Dismiss error"><X size={16}/></button>}>{error}</Notice>}
+        {result&&stale&&!help&&step==='review'&&<Notice kind="pending" action={<Button kind="small primary" onClick={()=>runReview('review')} disabled={busy}>Update review <RefreshCw size={13}/></Button>}>These findings describe your last reviewed draft.</Notice>}
         {help?<><PageHeading title="How Shortlist works"/><ol className="help-steps">
           <li>Upload a resume or paste the text.</li>
-          <li>Add a job description for role-specific feedback.</li>
-          <li>Edit your draft, update the review, and download it.</li>
+          <li>Paste the job description for the role you’re applying to.</li>
+          <li>Review each section of your findings.</li>
+          <li>Fix issues and approve your resume preview.</li>
+          <li>Compare ATS simulations for the original and revised resume.</li>
           <li>Compare your resume with live job listings.</li>
         </ol><Methodology/><Button onClick={()=>setHelp(false)}><ArrowLeft size={14}/> Back to workspace</Button></>:<>
           {step==='setup'&&<>
@@ -166,159 +266,179 @@ function App(){
                 <TextareaField fieldClassName="editor-label" label={text?'Review or edit the extracted text':'Or paste your resume text'} detail={text?`${text.length.toLocaleString()} characters`:null} id="resume-text" className="input-resume" placeholder={'Name and contact details\n\nEducation\n\nExperience or internships\n\nEngineering projects\n\nTechnical skills'} value={text} maxLength={250000} onChange={e=>editText(e.target.value)} spellCheck={false} />
               </section>
               <section className="input-section" aria-labelledby="role-heading"><div className="section-title"><Braces className="section-icon" size={21}/><div><h2 id="role-heading">Your review focus</h2></div></div>
-                <label htmlFor="target-domain">Career area</label><select id="target-domain" value={domain} onChange={e=>setWorkspace(w=>({...w,draft:changeDomain(w.draft,e.target.value)}))}><option value="general">General — any career</option>{Object.entries(PRESETS).map(([key,preset])=><option key={key} value={key}>{preset.label}</option>)}<option value="custom">Other — enter your own</option></select>
+                <CareerPicker value={domain} onChange={value=>setWorkspace(w=>({...w,draft:changeDomain(w.draft,value)}))}/>
                 {domain==='custom'&&<label className="custom-domain-label" htmlFor="custom-domain">Your career area<input id="custom-domain" value={customDomain} maxLength={80} onChange={e=>setDraft('customDomain',e.target.value)} placeholder="e.g. Data science, finance, design"/></label>}
-                <details className="advanced-options jd-options" defaultOpen={Boolean(jd.trim())}>
-                  <summary>Job description (optional) <ChevronDown size={14}/></summary>
-                  <TextareaField label="Job description" action={PRESETS[domain]&&<button className="inline-link" onClick={()=>setWorkspace(w=>({...w,draft:{...w.draft,jd:PRESETS[domain].jd,criteria:null}}))}>Use a fictional example</button>} id="job-description" className="input-jd" value={jd} maxLength={50000} onChange={e=>setWorkspace(w=>({...w,draft:{...w.draft,jd:e.target.value,criteria:null}}))} placeholder="Paste the role title, required skills and qualifications…" />
-                  <p className="input-caption">Add a job description to compare keywords or score a supported engineering role.</p>
-                </details>
+                <div className="job-description-field">
+                  <TextareaField label="Job description" detail="Required" id="job-description" className="input-jd" value={jd} required maxLength={50000}
+                    aria-invalid={jobDescriptionError||undefined} aria-describedby={jobDescriptionError?'job-description-error':undefined}
+                    onChange={e=>setJobDescription(e.target.value)} placeholder="Paste the role title, responsibilities, and required qualifications…"/>
+                  {jobDescriptionError&&<p id="job-description-error" className="job-description-error" role="alert">{error}</p>}
+                  {PRESETS[domain]&&<button className="inline-link job-description-example" type="button" onClick={()=>setJobDescription(PRESETS[domain].jd)}>Use a fictional job description</button>}
+                </div>
                 <details className="advanced-options"><summary>Optional review settings <ChevronDown size={14}/></summary><div className="form-grid"><label>Company or team<input value={company} maxLength={120} onChange={e=>setCompany(e.target.value)} placeholder="Used in the follow-up draft"/></label><label>Calculate experience as of<input type="date" value={asOf} max={today()} onChange={e=>setDraft('asOf',e.target.value)}/></label></div></details>
               </section>
             </div>
             <div className="setup-bottom"><p><LockKeyhole size={14}/> Your resume is reviewed and saved in this browser tab.</p><Button kind="primary" onClick={()=>runReview('setup')} disabled={busy}>Review resume <ArrowRight size={16}/></Button></div>
             <details className="advanced-options"><summary>Test a two-column resume <ChevronDown size={14}/></summary><Button onClick={()=>loadExample(false)} disabled={busy}>Load two-column example</Button></details>
           </>}
-          {step==='review'&&result?.mode==='general'&&<GeneralReview result={result} onImprove={()=>go('improve')} onSetup={()=>go('setup')}/>}
-          {step==='review'&&result&&result.mode!=='general'&&<>
-            <PageHeading title="Resume findings" description={`${result.contact.FullName} · ${result.jdInfo.title}`} action={<Button kind="primary" onClick={()=>go('improve',reviewTasks(result,{applicationReviewed}).find(t=>t.destination==='improve')?.check??null)}>Improve resume <ArrowRight size={15}/></Button>}/>
-            <div className="review-context"><span><FileText size={14}/>{analysisInputs.extraction.name||'Pasted resume'}{isExample&&<Badge>Fictional example</Badge>}</span><button className="inline-link" onClick={()=>go('setup')}>Change resume or role</button></div>
-            <div className="review-tabs" role="tablist" aria-label="Review details" onKeyDown={e=>{const ids=REVIEW_TABS.map(t=>t.id),at=ids.indexOf(reviewTab);let next=null;if(e.key==='ArrowRight')next=ids[(at+1)%ids.length];if(e.key==='ArrowLeft')next=ids[(at+ids.length-1)%ids.length];if(e.key==='Home')next=ids[0];if(e.key==='End')next=ids.at(-1);if(next){e.preventDefault();setReviewTab(next);e.currentTarget.querySelector(`#tab-${next}`)?.focus();}}}>{REVIEW_TABS.map(tab=><button key={tab.id} id={`tab-${tab.id}`} role="tab" aria-selected={reviewTab===tab.id} tabIndex={reviewTab===tab.id?0:-1} aria-controls={`panel-${tab.id}`} onClick={()=>setReviewTab(tab.id)}>{tab.label}</button>)}</div>
-            <div key={reviewTab} className="review-tab-content" id={`panel-${reviewTab}`} role="tabpanel" aria-labelledby={`tab-${reviewTab}`}>
-              {reviewTab==='summary'&&<Summary result={result} previousScore={previousScore} applicationReviewed={applicationReviewed} onNavigate={navigate}/>}
-              {reviewTab==='skills'&&<><div className="view-intro"><h2>Which skills have supporting evidence?</h2><p>Skills have supporting evidence when they appear in dated project or internship bullets.</p></div><Skills {...common}/><details className="tool-disclosure"><summary>Try a recruiter search <ChevronDown size={15}/></summary><SearchLab {...common}/></details></>}
-              {reviewTab==='security'&&<SecurityInspector {...common} onNotice={setNotice} onLoadExample={loadAuditExample} onRun={()=>runReview('review')}/>}
-              {reviewTab==='pipeline'&&<><div className="view-intro"><h2>Check the reading order</h2><p>Check that dates, sections, and columns appear in the right order.</p></div><Pipeline {...common}/></>}
-              {reviewTab==='platforms'&&<RecruiterView {...common} selectedPlatform={selectedPlatform} setSelectedPlatform={setSelectedPlatform} applicationReviewed={applicationReviewed} stale={stale} onRun={()=>runReview('review',true)} busy={busy}/>}
+          {step==='review'&&result&&<div className="review-flow">
+            <PageHeading title="Review your findings"/>
+            <div className="review-context">
+              <span><FileText size={14} aria-hidden="true"/>{analysisInputs.extraction.name||'Pasted resume'}{isExample&&<Badge>Fictional example</Badge>}</span>
+              <button className="inline-link" onClick={()=>go('setup')}>Change resume or role</button>
             </div>
+            <ReviewTabs tabs={REVIEW_TABS} value={reviewTab} onChange={setReviewTab} completed={reviewedSections}>
+              {reviewTab==='summary'?<>
+                <Findings result={result}/>
+                <section className="review-document" aria-labelledby="review-document-title">
+                  <h2 id="review-document-title">Document details</h2>
+                  <details className="tool-disclosure" open={documentView==='parsed'} onToggle={event=>{
+                    const open=event.currentTarget.open;
+                    setDocumentView(current=>open?'parsed':current==='parsed'?null:current);
+                  }}>
+                    <summary>Parsed text and reading order <ChevronDown size={15}/></summary>
+                    {documentView==='parsed'&&<div className="review-document-body">{common?<Pipeline result={result}/>:<ExtractionInspector result={result}/>}</div>}
+                  </details>
+                  <details className="tool-disclosure" open={documentView==='security'} onToggle={event=>{
+                    const open=event.currentTarget.open;
+                    setDocumentView(current=>open?'security':current==='security'?null:current);
+                  }}>
+                    <summary>Document checks <ChevronDown size={15}/></summary>
+                    {documentView==='security'&&<div className="review-document-body"><SecurityInspector result={result} onLoadExample={loadAuditExample}/></div>}
+                  </details>
+                </section>
+              </>:common?<><div className="view-intro"><h2>Which skills have supporting evidence?</h2><p>Open a skill to read the resume lines and dates behind it.</p></div><Skills result={result}/></>:<GeneralSkillEvidence result={result}/>}
+            </ReviewTabs>
+            <div className="page-end review-section-actions">
+              <Button onClick={()=>reviewTab==='summary'?go('setup'):navigate('summary')}><ArrowLeft size={14}/> {reviewTab==='summary'?'Resume & role':'Back to findings'}</Button>
+              <Button kind="primary" onClick={finishReviewSection}>{reviewAdvance.next?'Mark reviewed & see skill evidence':'Continue to Improve'} <ArrowRight size={14}/></Button>
+            </div>
+          </div>}
+          {step==='improve'&&result&&<>
+            <PageHeading id="improve-heading" title="Improve your resume"/>
+            <ImproveFlow result={result} analysisInputs={analysisInputs} draft={draft}
+              canCompare={canCompare} textInput={textInput} onApprove={approveResume}
+              onBack={()=>navigate('skills')} onCompare={()=>go('ats')}
+              tools={common} onEdit={editText} onNotice={setNotice}/>
           </>}
-          {step==='improve'&&result?.mode==='general'&&<GeneralEditor text={text} reviewedText={analysisInputs.text} stale={stale} onEdit={editText} onReview={()=>runReview('improve')} onBack={()=>go('review')}/>}
-          {step==='improve'&&result&&result.mode!=='general'&&<>
-            <PageHeading title="Improve your resume" action={<Button kind="primary" onClick={()=>runReview('improve')} disabled={busy||!stale}>Update review <RefreshCw size={15}/></Button>}/>
-            <ResumeCleanup text={text} onApply={editText}/><div className="improve-grid"><div className="improvement-tools"><Checklist {...common} key={fixIndex} initialOpen={fixIndex} onNotice={setNotice}/></div><aside className="draft-pane"><div className="draft-pane-header"><h2>Your working draft</h2><Badge>{stale?'Changes pending':'Up to date'}</Badge></div><TextareaField label="Working resume draft" id="working-draft" value={text} maxLength={250000} onChange={e=>editText(e.target.value)} spellCheck={false}/><div className="draft-pane-footer"><span>{text.length.toLocaleString()} characters</span><Button kind="small primary" onClick={()=>runReview('improve')} disabled={busy||!stale}>Update review</Button></div><p className="input-caption">Upload your final PDF or DOCX to check its layout.</p></aside></div>
+          {step==='ats'&&result&&canCompare&&<>
+            <PageHeading id="ats-heading" title="ATS comparison" description={common?'See how your approved resume performs against the original across eight local simulations.':'Your revised resume is ready. ATS simulations are available for supported career areas.'}/>
+            {baselinePending?<p role="status">Comparing both resume versions…</p>:<AtsComparison result={result} baseline={atsBaseline} checked={atsChecked&&!stale} stale={stale} busy={busy}
+              onRun={()=>runReview('ats',false,draft,{atsChecked:true})}
+              onConfirmAnswers={()=>runReview('ats',true,draft,{atsChecked:true})}
+              applicationReviewed={applicationReviewed} tools={common}/>}
+            {baseline?.error&&<Notice kind="error">{baseline.error}</Notice>}
             <ExportActions result={result} text={analysisInputs.text} disabled={stale} applicationReviewed={applicationReviewed}/>
-            <div className="page-end"><Button onClick={()=>{setReviewTab('summary');go('review');}}><ArrowLeft size={14}/> Back to findings</Button><Button kind="primary" onClick={()=>go('jobs')}>Find matching jobs <ArrowRight size={14}/></Button></div>
+            <div className="page-end"><Button onClick={()=>go('improve')}><ArrowLeft size={14}/> Back to Improve</Button>
+              <Button kind="primary" disabled={!canFindJobs} onClick={()=>go('jobs')}>Continue to Job matches <ArrowRight size={14}/></Button></div>
           </>}
           {step==='jobs'&&result&&<><PageHeading title="Job matches" description="See up to 25 European jobs that match skills in your resume."/>{!stale&&<JobView resume={result.security.scoreText}/>}</>}
         </>}
+        {!help&&step==='ats'&&result&&atsChecked&&<SaveReview result={result} stale={stale} session={account.session}/>}
         <PrintReport result={result} applicationReviewed={applicationReviewed} stale={stale}/>
       </main>
     </div>
-    <footer className="site-footer">
-      <div className="footer-bars" aria-hidden="true"><i/><i/><i/><i/><i/><i/></div>
-      <div className="footer-inner">
-        <div className="footer-intro"><span className="footer-brand">shortlist<span>.</span></span></div>
-        <div className="footer-contact"><a href="mailto:meetpardeshi4@gmail.com">meetpardeshi4@gmail.com</a><a href="tel:+919324340861">+91 9324340861</a></div>
-        <div className="footer-links"><button onClick={()=>{setHelp(true);window.scrollTo({top:0,behavior:'instant'});}}>How Shortlist works <ArrowUpRight size={13}/></button><button onClick={()=>window.scrollTo({top:0,behavior:'smooth'})}>Back to top <ArrowUpRight size={13}/></button></div>
-        <div className="footer-bottom"><span>© {new Date().getFullYear()} Shortlist</span></div>
-      </div>
-    </footer>
+    <SiteFooter onOpenWorkspace={()=>openFromFooter(false)} onOpenGuide={()=>openFromFooter(true)} signedIn={Boolean(account.session)}/>
     <input ref={uploadRef} hidden type="file" accept=".pdf,.docx,.txt" onChange={e=>{const file=e.target.files[0];e.target.value='';readFile(file);}}/>
-    {notice&&<div key={notice} className="toast" role="status"><Check size={16}/><span>{notice}</span>{undoWorkspace&&(notice==='Workspace cleared for this tab.'||notice.startsWith('Loaded fictional audit'))&&<button className="undo-button" onClick={()=>{setWorkspace(undoWorkspace.workspace);setStep(undoWorkspace.step);setReviewTab(undoWorkspace.reviewTab);setUndoWorkspace(null);setNotice('Previous workspace restored.');}}>Undo</button>}<button onClick={()=>setNotice('')} aria-label="Dismiss notification"><X size={14}/></button></div>}
+    {inWorkspace&&notice&&<div key={notice} className="toast vanta-toast" role="status"><Check size={16}/><span>{notice}</span>{undoWorkspace&&(notice==='Workspace cleared for this tab.'||notice.startsWith('Loaded fictional audit'))&&<button className="undo-button" onClick={()=>{setWorkspace(undoWorkspace.workspace);setStep(undoWorkspace.step);setReviewTab(undoWorkspace.reviewTab);setDocumentView(undoWorkspace.documentView);setUndoWorkspace(null);setNotice('Previous workspace restored.');}}>Undo</button>}<button onClick={()=>setNotice('')} aria-label="Dismiss notification"><X size={14}/></button></div>}
   </div>;
 }
 
-function PageHeading({title,description,action}){
-  return <div className="page-heading"><div><h1>{title}</h1>{description&&<p>{description}</p>}</div>{action&&<div className="heading-action">{action}</div>}</div>;
+function PageHeading({id,title,description}){
+  return <div className="page-heading"><div><h1 id={id} tabIndex={id?-1:undefined}>{title}</h1>{description&&<p>{description}</p>}</div></div>;
 }
 
-function JourneyNav({step,help,canReview,resumeReviewed,onNavigate}){
+function JourneyNav({step,help,canReview,reviewComplete,stale,canCompare,canFindJobs,onNavigate}){
   const current=STEPS.findIndex(item=>item.id===step);
 
-  return <nav className="step-nav" aria-label="Resume review steps">
+  return <nav className="step-nav" style={{'--journey-count':STEPS.length}} aria-label="Resume review steps">
     <div className="journey-track" aria-hidden="true">
       <div className="journey-fill" style={{'--journey-progress':current/(STEPS.length-1)}}/>
     </div>
     <ol className="journey-steps">
-      {STEPS.map((item,index)=><li key={item.id}>
+      {STEPS.map((item,index)=>{
+        const reached=[true,canReview,canReview&&reviewComplete,canCompare,canFindJobs][index];
+        const complete=[canReview&&!stale,reviewComplete,canCompare,canFindJobs,false][index];
+        return <li key={item.id}>
         <Button className="journey-step" aria-current={!help&&current===index?'step':undefined}
-          data-passed={index<current} onClick={()=>onNavigate(item.id)} disabled={index>0&&!canReview}>
+          data-passed={index<current} onClick={()=>onNavigate(item.id)} disabled={!reached}>
           <span className="journey-marker" aria-hidden="true">
-            {index===0&&resumeReviewed?<Check size={14}/>:item.number}
+            {complete?<Check size={14}/>:item.number}
           </span>
           <span className="sr-only">Step {index+1} of {STEPS.length}. </span>
           <span>{item.label}</span>
-          {index===0&&resumeReviewed&&<span className="sr-only">, reviewed</span>}
+          {complete&&<span className="sr-only">, reviewed</span>}
         </Button>
-      </li>)}
+      </li>;})}
     </ol>
   </nav>;
 }
 
-function GeneralReview({result,onImprove,onSetup}){
-  const area=result.domain==='custom'?result.customDomain:PRESETS[result.domain]?.label||'Any career';
-  return <div className="general-review">
-    <PageHeading title="General resume review" description={area} action={<Button kind="primary" onClick={onImprove}>Edit your draft <ArrowRight size={15}/></Button>}/>
-    <aside className="general-note" aria-label="Scoring information">
-      <Info size={18} aria-hidden="true"/>
-      <div><strong>No score for this review</strong><p>Scores require a job description in a supported engineering area.</p></div>
-    </aside>
-    <div className="general-grid">
-      <section className="general-reading">
-        <h2><FileText size={20} aria-hidden="true"/>What we could read</h2>
-        {result.extraction.name&&<p className="general-filename">{result.extraction.name}</p>}
-        <dl className="general-metrics">
-          <div><dt>Characters extracted</dt><dd>{result.text.trim().length.toLocaleString()}</dd></div>
-          <div><dt>Bullet lines found</dt><dd>{result.bulletCount.toLocaleString()}</dd></div>
-        </dl>
-        <h3>Recognized sections</h3>
-        {result.headings.length
-          ?<ul className="review-chips">{result.headings.map(heading=><li key={heading}>{heading.toLocaleLowerCase()}</li>)}</ul>
-          :<p>No standard section headings found.</p>}
+function Findings({result}){
+  const general=result.mode==='general';
+  const {anchored,unanchored,missing}=skillEvidence(result);
+  const sections=general?result.headings:Object.entries({
+    Education:result.document.zones.Education,
+    Experience:result.document.zones.WorkExperience_Internships,
+    Projects:result.document.zones.EngineeringProjects_Competitions,
+    'Technical skills':result.document.zones.TechnicalSkills,
+    'Certifications and publications':result.document.zones.Certifications_Publications
+  }).filter(([,lines])=>lines.length).map(([name])=>name);
+  const issues=(result.layoutProblems??result.issues).filter(issue=>issue.severity!=='info');
+  return <>
+    <div className="findings-grid" data-mode={general?'general':'targeted'}>
+      <section className="findings-card" data-state="found">
+        <h2>Found in your resume</h2>
+        <ReviewKeywords label="Recognized sections" terms={sections} empty="No standard sections detected." shared/>
+        <ReviewKeywords label={general?'Shared job description terms':'Role skills with dated evidence'} terms={anchored}
+          empty={general?'No shared terms detected.':'No role skills with dated evidence were detected.'} shared/>
       </section>
-      <section className="general-checks">
-        <h2><ListChecks size={20} aria-hidden="true"/>What to check next</h2>
-        <ol>
-          <li><strong>Put recent work first</strong><p>Make your latest experience easy to find near the top.</p></li>
-          <li><strong>Show evidence for your skills</strong><p>Use concrete projects or outcomes to support the skills you list.</p></li>
-          <li><strong>Check the original document</strong><p>Verify dates, links, and reading order in the original file.</p></li>
-        </ol>
+      {!general&&<section className="findings-card" data-state="evidence">
+        <h2>Listed but needs evidence</h2>
+        <ReviewKeywords label="Skills without dated examples" terms={unanchored} empty="Every matched skill has dated evidence, or there are no matches."/>
+      </section>}
+      <section className="findings-card" data-state="missing">
+        <h2>{general?'Terms missing from your resume':'Missing from your resume'}</h2>
+        <ReviewKeywords label={general?'Only in the job description':'Required role skills'} terms={missing}
+          empty="No missing terms detected among the requirements checked."/>
+        {!general&&!result.titleMatch&&<p className="finding-note">The target role title was not found near the top.</p>}
       </section>
     </div>
-    {result.jd.trim()&&<section className="general-issues general-keywords">
+    {(issues.length>0||result.security.counts.high>0)&&<div className="finding-flags">
+      <h2>Reading and document findings</h2>
+      <ul>
+        {issues.map((issue,index)=><li key={index}>{issue.message}</li>)}
+        {result.security.counts.high>0&&<li>{result.security.counts.high} high-priority document findings. Open Document checks to inspect them.</li>}
+      </ul>
+    </div>}
+  </>;
+}
+
+function GeneralSkillEvidence({result}){
+  const bullets=result.security.scoreText.split(/\r?\n/).filter(line=>/^\s*[-•▪●*‣]\s+\S/.test(line));
+  return <>
+    <div className="view-intro"><h2>Review the evidence in your bullets</h2><p>Check that each skill you list appears in an example of work you did.</p></div>
+    <Panel title="Resume bullets"><div className="general-evidence">
+      {bullets.length?<ul>{bullets.map((line,index)=><li key={index}>{line.trim().replace(/^[-•▪●*‣]\s+/,'')}</li>)}</ul>:<p>No bulleted lines were found in the extracted text.</p>}
+    </div></Panel>
+    <section className="general-issues general-keywords">
       <h2>Words in your job description</h2>
       <p>Compare the words used in the role with the words in your resume.</p>
       <div className="keyword-groups">
         <ReviewKeywords label="Also in your resume" terms={result.sharedTerms} empty="No shared terms found in this sample." shared/>
         <ReviewKeywords label="Only in the job description" terms={result.jdOnlyTerms} empty="None found in the first terms checked."/>
       </div>
-    </section>}
-    {(result.issues.length>0||result.security.counts.high>0)&&<section className="general-issues"><h2>Document details to inspect</h2>{result.issues.map((issue,index)=><p key={`${issue.code||'issue'}-${index}`}>{issue.message}</p>)}{result.security.counts.high>0&&<p>{result.security.counts.high} high-priority hidden or instruction-like content {result.security.counts.high===1?'finding needs':'findings need'} a closer look in the original document.</p>}</section>}
-    <div className="page-end"><Button onClick={onSetup}>Change resume or focus</Button><Button kind="primary" onClick={onImprove}>Improve your draft <ArrowRight size={14}/></Button></div>
-  </div>;
+    </section>
+  </>;
 }
 
 function ReviewKeywords({label,terms,empty,shared=false}){
   return <div className="keyword-group" data-shared={shared}>
     <h3>{label}</h3>
     {terms.length
-      ?<ul className="review-chips">{terms.map(term=><li key={term}>{shared&&<Check size={12} aria-hidden="true"/>}{term}</li>)}</ul>
+      ?<ul className="review-chips">{terms.map(term=><li key={term}>{shared&&<Check size={12} aria-hidden="true"/>}<span>{term}</span></li>)}</ul>
       :<p>{empty}</p>}
   </div>;
-}
-
-function GeneralEditor({text,reviewedText,stale,onEdit,onReview,onBack}){
-  const [downloadNotice,setDownloadNotice]=useState('');
-  function download(){requestDownload({name:'resume-reviewed.txt',content:reviewedText,type:'text/plain;charset=utf-8'});setDownloadNotice('Your reviewed text is ready in your downloads.');}
-  return <div className="general-editor">
-    <PageHeading title="Edit your resume" action={<Button kind="primary" onClick={onReview} disabled={!stale}>Update review <RefreshCw size={15}/></Button>}/>
-    <TextareaField label="Your working draft" id="general-draft" value={text} maxLength={250000} onChange={e=>onEdit(e.target.value)} spellCheck={false}/>
-    <p className="input-caption">Upload your final PDF or DOCX to check its layout.</p>
-    <div className="page-end"><Button onClick={onBack}>Back to findings</Button><Button kind="primary" onClick={download} disabled={stale}>Download reviewed text <ArrowDownToLine size={15}/></Button></div>
-    {stale&&<p className="input-caption">Update the review to download your latest draft.</p>}{downloadNotice&&<p role="status" className="input-caption">{downloadNotice}</p>}
-  </div>;
-}
-
-function Summary({result,previousScore,applicationReviewed,onNavigate}){
-  const tasks=reviewTasks(result,{applicationReviewed});
-  const change=previousScore===null?null:Math.round((result.total-previousScore)*10)/10;
-  return <>
-    <section className="review-overview"><div className="score-summary"><span className="section-eyebrow">Diagnostic score</span><div className="score-value">{result.total}<span>/ 100</span></div>{change!==null&&change!==0&&<span className="score-change">{change>0?'+':''}{change} points since the previous review</span>}</div><div className="review-facts"><h2>What we found</h2><dl><div><dt>Skills supported by dates</dt><dd>{result.anchoredMatched.length} of {result.matched.length} matched skills</dd></div><div><dt>Project / internship timelines</dt><dd>{result.blocks.filter(b=>b.DateValid).length} of {result.blocks.length} recognized</dd></div><div><dt>Document layout</dt><dd>{result.provisional?'Needs a final document check':result.extraction.collision?'Reading-order issue detected':'PDF coordinates inspected'}</dd></div><div><dt>Application requirements</dt><dd>{!applicationReviewed?'Answers not confirmed':result.gate.passed?'Pass the configured rules':`${result.gate.fails.length} answers need review`}</dd></div></dl>{!applicationReviewed&&<p className="fine-print">Check the sample application answers in the ATS simulator.</p>}</div></section>
-    {result.security.counts.high>0&&<Notice kind="pending" action={<Button kind="small" onClick={()=>onNavigate('security')}>Inspect document risks <ArrowRight size={13}/></Button>}>{result.security.counts.high} high-priority document-integrity findings. Mapped hidden/instruction content was excluded from local scoring.</Notice>}
-    <section className="recommendations"><div className="section-header"><div><h2>Start with these changes</h2></div><span className="count-label">{tasks.length} {tasks.length===1?'recommendation':'recommendations'}</span></div><ol>{tasks.map((task,i)=><li key={task.id}><span className="task-index">{String(i+1).padStart(2,'0')}</span><div><h3>{task.title}</h3><p>{task.detail}</p></div><button className="task-action" onClick={()=>onNavigate(task.destination,task.check)}>{task.action}<ArrowRight size={14}/></button></li>)}</ol></section>
-    <ScoreAudit result={result}/>
-    <section className="score-breakdown"><div className="section-header"><div><h2>Where the points come from</h2></div></div>{result.pillars.map(p=><details key={p.name}><summary><span>{p.short}</span><span className="breakdown-score">{p.earned}<small> / {p.max}</small><ChevronDown size={14}/></span></summary><PillarDetails pillar={p}/></details>)}</section>
-  </>;
 }
 
 function ExportActions({result,text,disabled,applicationReviewed}){
@@ -327,11 +447,14 @@ function ExportActions({result,text,disabled,applicationReviewed}){
     if(disabled)return;
     try{const file=exportFile(kind,{result,text,applicationReviewed,stale:disabled});requestDownload(file);setDownloadError('');setDownloadNotice(`Check your downloads for ${file.name}.`);}catch(error){setDownloadError(error.message);}
   }
-  return <section className="export-section" aria-labelledby="export-heading"><div><h2 id="export-heading">Export your work</h2></div><div className="export-actions"><Button kind="primary" disabled={disabled} onClick={()=>download('resume')}><ArrowDownToLine size={15}/> Resume text</Button><Button disabled={disabled} onClick={()=>download('audit')}>Audit report <span>.json</span></Button><Button disabled={disabled} onClick={()=>download('profile')}>Candidate profile <span>.json</span></Button><Button disabled={disabled} onClick={()=>window.print()}>Print audit / save PDF</Button></div>{downloadNotice&&!disabled&&<p role="status">{downloadNotice}</p>}{downloadError&&<p role="alert">{downloadError}</p>}</section>;
+  return <section className="export-section" aria-labelledby="export-heading"><div><h2 id="export-heading">Export your work</h2>{disabled&&<p className="input-caption">Update the review to export your latest draft.</p>}</div><div className="export-actions"><Button kind="primary" disabled={disabled} onClick={()=>download('resume')}><ArrowDownToLine size={15}/> Resume text</Button>{result.mode!=='general'&&<><Button disabled={disabled} onClick={()=>download('audit')}>Audit report <span>.json</span></Button><Button disabled={disabled} onClick={()=>download('profile')}>Candidate profile <span>.json</span></Button><Button disabled={disabled} onClick={()=>window.print()}>Print audit / save PDF</Button></>}</div>{downloadNotice&&!disabled&&<p role="status">{downloadNotice}</p>}{downloadError&&<p role="alert">{downloadError}</p>}</section>;
 }
 function PrintReport({result,applicationReviewed,stale}){
   if(!result||result.mode==='general')return null;
   return <div className="print-report"><h1>Shortlist diagnostic report</h1><p>{result.contact.FullName} · {result.asOf} · {result.total}/100</p>{stale&&<p><b>Draft changes have not been reviewed. This report describes the previous review.</b></p>}<p>{result.profile.Diagnostics.Assumptions}</p>{!applicationReviewed&&<p>Application answers are example defaults and have not been confirmed by the user.</p>}{result.pillars.map(p=><section key={p.name}><h2>{p.name}: {p.earned}/{p.max}</h2>{p.items.map(item=><p key={item.name}><b>{item.name}: {item.earned}/{item.max}</b> — {item.explanation}</p>)}</section>)}<h2>Document findings</h2>{result.layoutProblems.map((item,index)=><p key={index}>{item.message}</p>)}<h2>Application rules</h2>{result.gate.fails.map(f=><p key={f.id}>{f.field}: {f.reason}</p>)}</div>;
 }
 
-createRoot(document.getElementById('root')).render(<ErrorBoundary><WorkspaceOpening><App/></WorkspaceOpening></ErrorBoundary>);
+const site=<SiteNavigation><App/></SiteNavigation>;
+createRoot(document.getElementById('root')).render(<ErrorBoundary>
+  {site}
+</ErrorBoundary>);

@@ -1,18 +1,19 @@
 import React,{useMemo,useState} from 'react';
 import {Check,AlertTriangle,ChevronDown,ArrowRight,ShieldCheck} from 'lucide-react';
-import {Panel,Button,Badge,Copy,ApplyButton,TextareaField} from './ui.jsx';
+import {Panel,Button,Badge,Copy,TextareaField} from './ui.jsx';
 import {compareExpectedText,textRunStatus} from './extraction-audit.js';
-import {visibleControls,cleanZeroWidthSeparators} from './security.js';
+import {visibleControls} from './security.js';
 import {scoreExecutionAudit,platformExecutionAudit} from './check-audit.js';
 
 const STATUS_LABELS={blank:'Blank line',found:'Extracted',missing:'Missing from stream',partial:'Partially found',review:'Needs review',excluded:'Excluded from scoring'};
 export function ExtractionInspector({result}){
-  const raw=result.rawText??result.fields.text,[pageIndex,setPageIndex]=useState(0),[selected,setSelected]=useState(null),[overlay,setOverlay]=useState(true),[reference,setReference]=useState('');
+  const raw=result.rawText??result.text,[pageIndex,setPageIndex]=useState(0),[selected,setSelected]=useState(null),[overlay,setOverlay]=useState(true),[reference,setReference]=useState('');
   const pages=result.extraction.segments||[],page=pages[pageIndex];
   const runs=useMemo(()=>page?.segments.filter(s=>s.text.trim()).map(segment=>({...segment,...textRunStatus(segment,raw,result.security,result.extraction,page)}))||[],[page,raw,result]);
   const referenceRows=useMemo(()=>compareExpectedText(reference,raw),[reference,raw]);
   const selectedRun=runs[selected];
-  let offset=0;const rawLines=raw.split('\n').map((text,index)=>{const start=offset;offset+=text.length+1;const excluded=result.security.excludedRanges.some(r=>r.start<offset&&r.end>start);const warning=result.layoutProblems.some(p=>p.line===index+1);return {text,line:index+1,status:!text.trim()?'blank':excluded?'excluded':warning?'review':'found'};});
+  const issues=result.layoutProblems??result.issues;
+  let offset=0;const rawLines=raw.split('\n').map((text,index)=>{const start=offset;offset+=text.length+1;const excluded=result.security.excludedRanges.some(r=>r.start<offset&&r.end>start);const warning=issues.some(p=>p.line===index+1);return {text,line:index+1,status:!text.trim()?'blank':excluded?'excluded':warning?'review':'found'};});
   return <>
     <div className="inspection-explanation"><h3>What the colours mean</h3><div className="inspection-legend">{['found','missing','review','excluded'].map(status=><span key={status}><i className={`status-dot ${status}`}/>{STATUS_LABELS[status]}</span>)}</div></div>
     {page&&<Panel title="Original page & extraction overlay" subtitle="Select a box to inspect the text from your PDF." action={<select aria-label="Inspector page" value={pageIndex} onChange={e=>{setPageIndex(Number(e.target.value));setSelected(null);}}>{pages.map((p,i)=><option key={i} value={i}>Page {p.number}</option>)}</select>}>
@@ -29,16 +30,14 @@ export function ExtractionInspector({result}){
   </>;
 }
 
-export function SecurityInspector({result,text,editText,onNotice,onLoadExample,onRun}){
-  const audit=result.security,[showClean,setShowClean]=useState(false);
-  const cleaned=cleanZeroWidthSeparators(text),hasCleanChange=cleaned!==text;
+export function SecurityInspector({result,onLoadExample}){
+  const audit=result.security;
   return <>
-    <div className="view-intro"><h2>Check for hidden text</h2><p>Find hidden text, unusual characters, and instructions aimed at resume reviewers.</p>{onRun&&<Button onClick={onRun}>Check the current draft</Button>}</div>
+    <div className="view-intro"><h2>Check for hidden text</h2><p>Find hidden text, unusual characters, and instructions aimed at resume reviewers.</p></div>
     <div className="detector-summary"><div><span className="section-eyebrow">AI authorship</span><h3>Undetermined</h3></div><div><span className="section-eyebrow">Document findings</span><h3>{audit.counts.high} high priority · {audit.counts.review} to review</h3><p>{audit.counts.info} notes</p></div></div>
     <Panel title="Checks performed"><div className="security-coverage">{audit.coverage.map(check=><div key={check.name}><span>{check.name}</span><Badge tone={check.state==='checked'?'green':'neutral'}>{check.state}</Badge></div>)}</div></Panel>
     {audit.findings.length>0?<div className="security-findings">{audit.findings.map(finding=><article className={`security-finding ${finding.severity}`} key={finding.id}><div><h3>{finding.title}</h3><Badge tone={finding.severity==='high'?'red':finding.severity==='review'?'amber':'neutral'}>{finding.severity==='high'?'High priority':finding.severity==='review'?'Review context':'Informational'}</Badge></div><p className="finding-location">{finding.source}{finding.line?` · line ${finding.line}, character ${finding.column}`:''}{finding.codepoint?` · ${finding.codepoint} × ${finding.count}`:''}</p><pre>{visibleControls(finding.evidence||'')}</pre><p>{finding.explanation}</p></article>)}</div>:<div className="no-findings"><ShieldCheck size={22}/><h3>No flagged patterns found</h3></div>}
-    <Panel title="Scoring protection" subtitle={`${audit.excludedRanges.length} mapped ranges excluded from the local score.`}><div className="scoring-protection"><p>You can still see excluded text in the extracted text view.</p><details><summary>Inspect the text used for scoring</summary><pre>{result.scoringText}</pre></details></div></Panel>
-    <details className="tool-disclosure"><summary>Review zero-width separator cleanup <ChevronDown size={15}/></summary><div className="cleanup-preview"><p>Preview removal of three invisible separators while keeping script and emoji joiners.</p>{hasCleanChange?<><Button onClick={()=>setShowClean(!showClean)}>{showClean?'Hide preview':'Preview cleaned draft'}</Button>{showClean&&<pre>{cleaned}</pre>}<ApplyButton onApply={()=>{editText(cleaned);onNotice('Removed the selected zero-width separators. Update the review; re-upload the document to recheck formatting.');return true;}}>Apply cleaned text</ApplyButton></>:<p className="text-note">No supported zero-width separators need removal from the current draft.</p>}</div></details>
+    {result.mode!=='general'&&<Panel title="Scoring protection" subtitle={`${audit.excludedRanges.length} mapped ranges excluded from the local score.`}><div className="scoring-protection"><p>You can still see excluded text in the extracted text view.</p><details><summary>Inspect the text used for scoring</summary><pre>{audit.scoreText}</pre></details></div></Panel>}
     <div className="detector-limits"><h3>What these checks can miss</h3><p>These checks can miss hidden formatting and only inspect the text and structure they can read.</p><a href="https://openai.com/index/new-ai-classifier-for-indicating-ai-written-text/" target="_blank" rel="noreferrer">Why an AI-writing detector is not a reliable authorship verdict <ArrowRight size={13}/></a></div>
     {onLoadExample&&<div className="example-row"><div><h3>Try a sample document</h3></div><Button onClick={()=>onLoadExample('pdf')}>Inspect test PDF</Button><Button onClick={()=>onLoadExample('docx')}>Inspect test DOCX</Button></div>}
   </>;

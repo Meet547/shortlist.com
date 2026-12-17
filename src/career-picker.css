@@ -1,0 +1,37 @@
+.career-trigger {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; min-height: 46px; margin-top: 9px; padding: 11px 14px;
+  border: 1px solid #d6cbdc; border-radius: 12px; background: white;
+  text-align: left; box-shadow: 0 1px 2px #24212808;
+}
+.career-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.career-chevron { display: flex; flex: 0 0 auto; color: #695a73; }
+.career-trigger[data-popup-open] .career-chevron { transform: rotate(180deg); }
+.career-trigger:focus-visible, .career-trigger[data-popup-open] { outline: 2px solid #a995b5; outline-offset: 2px; }
+.career-positioner { z-index: 100; max-width: calc(100vw - 24px); }
+.career-popup {
+  width: var(--anchor-width); max-width: calc(100vw - 24px);
+  padding: 6px; border: 1px solid #ded5e4; border-radius: 16px;
+  background: #fff; color: #242128; box-shadow: 0 12px 36px #33223e26;
+  transform-origin: var(--transform-origin); overflow: hidden;
+}
+.career-list {
+  max-height: min(300px, calc(var(--available-height) - 16px)); overflow-y: auto;
+  overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin;
+  scrollbar-color: #c3b6cc transparent; padding: 2px;
+}
+.career-option {
+  position: relative; display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; min-height: 40px; padding: 9px 12px; border-radius: 9px;
+  font-size: 14px; line-height: 1.4; cursor: default; outline: none;
+  user-select: none; overflow-wrap: anywhere;
+}
+.career-option[data-selected] { color: #5c3d75; }
+.career-option[data-highlighted] { background: #eee7f4; }
+.career-check { display: flex; flex-shrink: 0; }
+@media(prefers-reduced-motion:no-preference) {
+  .career-chevron { transition: transform 280ms cubic-bezier(.25,1.35,.45,1); }
+  .career-popup { transition: opacity 160ms ease, transform 240ms cubic-bezier(.16,1,.3,1); }
+  .career-popup[data-starting-style], .career-popup[data-ending-style] { opacity: 0; transform: translateY(-5px) scale(.98); }
+  .career-option { transition: background-color 100ms ease; }
+}

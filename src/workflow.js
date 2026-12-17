@@ -1,11 +1,17 @@
 import {PRESETS,DEFAULT_APPLICATION} from './data.js';
 
 export const WORKSPACE_VERSION=2;
-export const STEPS=[{id:'setup',number:'01',label:'Resume & role'},{id:'review',number:'02',label:'Review findings'},{id:'improve',number:'03',label:'Improve & export'},{id:'jobs',number:'04',label:'Job matches'}];
-export const REVIEW_TABS=[{id:'summary',label:'Findings'},{id:'skills',label:'Skill evidence'},{id:'platforms',label:'ATS simulator'},{id:'pipeline',label:'Parsed text'},{id:'security',label:'Document checks'}];
+export const JOB_DESCRIPTION_REQUIRED='Paste a job description to start your review.';
+export const STEPS=[{id:'setup',number:'01',label:'Resume & role'},{id:'review',number:'02',label:'Review findings'},{id:'improve',number:'03',label:'Improve'},{id:'ats',number:'04',label:'ATS comparison'},{id:'jobs',number:'05',label:'Job matches'}];
+export const REVIEW_TABS=[{id:'summary',label:'Findings'},{id:'skills',label:'Skill evidence'}];
+export function advanceReview(reviewed,selected){
+  const sections=[...new Set([...reviewed,selected])];
+  const next=REVIEW_TABS.find(tab=>!sections.includes(tab.id));
+  return {sections,next:next?.id??null};
+}
 const plainExtraction=()=>({type:'text',name:'Pasted resume',geometryVerified:false,issues:[],tables:0,textboxes:0,hyperlinks:[],pages:[]});
 export function newWorkspace(asOf) {
-  return {version:WORKSPACE_VERSION,draft:{text:'',jd:'',domain:'general',customDomain:'',extraction:plainExtraction(),application:{...DEFAULT_APPLICATION},asOf,criteria:null},analysisInputs:null,company:'',isExample:false,applicationReviewed:false};
+  return {version:WORKSPACE_VERSION,draft:{text:'',jd:'',domain:'general',customDomain:'',extraction:plainExtraction(),application:{...DEFAULT_APPLICATION},asOf,criteria:null},analysisInputs:null,company:'',isExample:false,applicationReviewed:false,reviewedSections:[],resumeApproved:false,atsChecked:false,atsBaselineText:null};
 }
 export function restoreWorkspace(raw,asOf) {
   const fresh=newWorkspace(asOf);
@@ -22,7 +28,13 @@ export function restoreWorkspace(raw,asOf) {
   };
   if(raw.version===WORKSPACE_VERSION){
     const draft=clean(raw.draft)||fresh.draft;
-    return {...fresh,draft,analysisInputs:clean(raw.analysisInputs),company:typeof raw.company==='string'?raw.company.slice(0,120):'',isExample:!!raw.isExample,applicationReviewed:!!raw.applicationReviewed};
+    const savedAnalysis=clean(raw.analysisInputs);
+    const analysisInputs=draft.jd.trim()&&savedAnalysis?.jd.trim()?savedAnalysis:null;
+    const reviewedSections=analysisInputs&&Array.isArray(raw.reviewedSections)&&raw.reviewedSections.includes('summary')
+      ?REVIEW_TABS.map(tab=>tab.id).filter(id=>raw.reviewedSections.includes(id)):[];
+    const resumeApproved=reviewedSections.length===REVIEW_TABS.length&&!!raw.resumeApproved&&draft.text===analysisInputs?.text;
+    const atsBaselineText=reviewedSections.length===REVIEW_TABS.length&&typeof raw.atsBaselineText==='string'?raw.atsBaselineText.slice(0,250000):null;
+    return {...fresh,draft,analysisInputs,company:typeof raw.company==='string'?raw.company.slice(0,120):'',isExample:!!raw.isExample,applicationReviewed:!!raw.applicationReviewed,reviewedSections,resumeApproved,atsBaselineText,atsChecked:resumeApproved&&!!raw.atsChecked&&!isReviewStale(draft,analysisInputs)};
   }
   // Earlier drafts are retained as inputs, never presented as a fresh analysis.
   return {...fresh,draft:clean(raw)||fresh.draft,company:typeof raw.company==='string'?raw.company.slice(0,120):''};
@@ -42,8 +54,9 @@ export function isReviewStale(draft,analysisInputs) {
 export function validateReview(input) {
   const inspectableFile=(input.extraction?.type==='pdf'&&input.extraction.pages?.length>0)||(input.extraction?.type==='docx'&&input.extraction.sourceRegions?.length>0);
   if(!input.text.trim()&&!inspectableFile)return 'Add your resume by uploading a file or pasting the text.';
+  if(!input.jd.trim())return JOB_DESCRIPTION_REQUIRED;
   if(input.domain==='custom'&&!input.customDomain?.trim())return 'Name your career area, such as data science or finance.';
-  if(input.jd.trim()&&input.domain!=='custom'&&input.criteria&&input.criteria.filter(c=>c.trim()).length<3)return 'Add 3–5 recruiter criteria, or reset the criteria to the job description.';
+  if(input.domain!=='custom'&&input.criteria&&input.criteria.filter(c=>c.trim()).length<3)return 'Add 3–5 recruiter criteria, or reset the criteria to the job description.';
   if(!/^\d{4}-\d{2}-\d{2}$/.test(input.asOf))return 'Choose a valid review date.';
   return null;
 }

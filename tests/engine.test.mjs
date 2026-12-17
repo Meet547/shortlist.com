@@ -12,7 +12,7 @@ const run=(text,extra={})=>analyze({text,jd:PRESETS.aero.jd,domain:'aero',applic
 const skill=(r,name)=>r.skills.find(s=>s.CanonicalName===name);
 
 test('all four domains produce repeatable evidence-based improvement',()=>{
-  for(const domain of Object.keys(PRESETS)){
+  for(const domain of ['aero','ev','uav','robotics']){
     const args={jd:PRESETS[domain].jd,domain};
     const weak=run(sampleResume(domain,false),args),strong=run(sampleResume(domain,true),args);
     assert.ok(weak.total<65,`${domain} weak ${weak.total}`);
@@ -134,7 +134,7 @@ test('normalized profile includes required skill metadata and local taxonomy IDs
   const profile=run(sampleResume('aero',true)).profile;assert.ok(profile.CandidateProfile.ExperienceBlocks.length);for(const s of profile.CandidateProfile.ExtractedSkills){for(const key of ['CanonicalName','RawMatches','TaxonomyID','MonthsOfExperience','LastUsedDate','IsOrphanSkill','SourceSection'])assert.ok(key in s,key);assert.ok(s.TaxonomyID.startsWith('ENG:'));}
 });
 test('follow-up drafts stay within the requested 60–80 words in every domain',()=>{
-  for(const domain of Object.keys(PRESETS))for(const strong of [false,true]){
+  for(const domain of ['aero','ev','uav','robotics'])for(const strong of [false,true]){
     const r=run(sampleResume(domain,strong),{domain,jd:PRESETS[domain].jd});
     const kit=outreachKit(r,'Example Hardware Engineering Startup Team');
     assert.ok(kit.wordCount>=60&&kit.wordCount<=80,`${domain}: ${kit.wordCount}`);
@@ -143,7 +143,7 @@ test('follow-up drafts stay within the requested 60–80 words in every domain',
 
 test('real sample PDFs: native text geometry and high/low scores differ',async()=>{
   const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
-  for(const domain of Object.keys(PRESETS))for(const type of ['orphan','anchored']){
+  for(const domain of ['aero','ev','uav','robotics'])for(const type of ['orphan','anchored']){
     const bytes=new Uint8Array(await readFile(new URL(`../public/samples/${type}-${domain}.pdf`,import.meta.url)));
     const loadingTask=pdfjs.getDocument({data:bytes,useSystemFonts:true,isEvalSupported:false}),pdf=await loadingTask.promise;
     try{

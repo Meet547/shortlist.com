@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newWorkspace,restoreWorkspace,isReviewStale,validateReview,reviewTasks,changeDomain} from '../src/workflow.js';
-import {platformGuide,recruiterOutcome,PLATFORM_GUIDES} from '../src/recruiter.js';
+import {newWorkspace,restoreWorkspace,isReviewStale,validateReview,reviewTasks,changeDomain,STEPS,REVIEW_TABS,advanceReview} from '../src/workflow.js';
+import {comparePlatforms,platformGuide,recruiterOutcome,PLATFORM_GUIDES} from '../src/recruiter.js';
 import {analyze} from '../src/engine.js';
 import {analyzeGeneral} from '../src/general-review.js';
 import {PRESETS,sampleResume} from '../src/data.js';
@@ -33,6 +33,77 @@ test('session restore preserves unsaved draft and analyzed version separately',(
   const restored=restoreWorkspace(JSON.parse(JSON.stringify(w)),day);
   assert.equal(restored.draft.text,w.draft.text);assert.equal(restored.analysisInputs.text,analyzed.text);assert.ok(isReviewStale(restored.draft,restored.analysisInputs));
 });
+test('older reviews without a job description return to setup with the resume intact',()=>{
+  const input={...draft(),jd:'  \n'};
+  const saved={...newWorkspace(day),draft:input,analysisInputs:input,reviewedSections:['summary','skills'],resumeApproved:true,atsChecked:true};
+  const restored=restoreWorkspace(saved,day);
+  assert.equal(restored.draft.text,input.text);
+  assert.equal(restored.analysisInputs,null);
+  assert.deepEqual(restored.reviewedSections,[]);
+  assert.equal(restored.resumeApproved,false);
+  assert.equal(restored.atsChecked,false);
+  assert.equal(restoreWorkspace({...saved,draft:draft()},day).analysisInputs,null);
+  assert.equal(restoreWorkspace({...saved,analysisInputs:draft()},day).analysisInputs,null);
+});
+test('review progress survives a session restore and requires every available section',()=>{
+  const inputs=draft();
+  const state={...newWorkspace(day),draft:inputs,analysisInputs:inputs,reviewedSections:['summary','summary','platforms','security']};
+  const restored=restoreWorkspace(JSON.parse(JSON.stringify(state)),day);
+  assert.deepEqual(restored.reviewedSections,['summary']);
+  assert.deepEqual(REVIEW_TABS.map(tab=>tab.id),['summary','skills']);
+  assert.equal(advanceReview([],'summary').next,'skills');
+  assert.equal(advanceReview(restored.reviewedSections,'skills').next,null);
+});
+test('only ATS results for the approved reviewed draft survive a session restore',()=>{
+  const inputs=draft();
+  const approved={...newWorkspace(day),draft:inputs,analysisInputs:inputs,reviewedSections:['summary','skills'],resumeApproved:true,atsChecked:true,atsBaselineText:draft(false).text};
+  const restored=restoreWorkspace(approved,day);
+  assert.equal(restored.atsChecked,true);
+  assert.equal(restored.atsBaselineText,draft(false).text);
+  assert.equal(restoreWorkspace({...approved,atsBaselineText:undefined},day).atsBaselineText,null);
+  assert.deepEqual(STEPS.slice(2).map(step=>step.id),['improve','ats','jobs']);
+  const updated={...approved,draft:{...inputs,text:inputs.text+'\nA newer draft.'}};
+  assert.equal(restoreWorkspace(updated,day).resumeApproved,false);
+  assert.equal(restoreWorkspace(updated,day).atsChecked,false);
+  const applicationEdit={...approved,draft:{...inputs,application:{...inputs.application,notice:'90'}}};
+  assert.equal(restoreWorkspace(applicationEdit,day).resumeApproved,true);
+  assert.equal(restoreWorkspace(applicationEdit,day).atsChecked,false);
+});
+test('provider comparison exposes grades and evidence counts without implying confirmed application answers',()=>{
+  const assessed=result();
+  const rows=comparePlatforms(assessed,false);
+  assert.equal(rows.length,8);
+  assert.equal(rows.find(row=>row.id==='workday').rating,`Grade ${assessed.grade}`);
+  assert.match(rows.find(row=>row.id==='ashby').rating,/criteria$/);
+  assert.ok(rows.every(row=>row.outcome===null));
+  assert.ok(comparePlatforms(assessed,true).every(row=>row.outcome));
+});
+test('ATS deltas use each check’s original score and show lost evidence when scores fall',()=>{
+  const original=result(false),revised=result(true);
+  const comparisons=comparePlatforms(revised,false,original);
+  const zoho=comparisons.find(row=>row.id==='zoho');
+  assert.equal(zoho.beforeScore,original.zia);
+  assert.equal(zoho.score,revised.zia);
+  assert.equal(zoho.delta,Math.round(10*(revised.zia-original.zia))/10);
+  assert.ok(zoho.delta>0);
+  assert.ok(zoho.factors.some(factor=>factor.value>factor.before));
+  const workday=comparisons.find(row=>row.id==='workday');
+  assert.ok(workday.changedEvidence.length>0);
+  const reversed=comparePlatforms(original,false,revised).find(row=>row.id==='workday');
+  assert.equal(reversed.delta,-workday.delta);
+  assert.deepEqual(reversed.removedEvidence,workday.changedEvidence);
+  assert.ok(comparePlatforms(revised,false,revised).every(row=>row.delta===0));
+  assert.ok(comparePlatforms(revised,false).every(row=>row.delta===null));
+});
+test('missing role skills or search conditions produce unavailable metrics rather than zero scores',()=>{
+  const assessed=result(true,{domain:'analytics',jd:'Position\nMinimum qualifications\n- Sound judgement.'});
+  const rows=comparePlatforms(assessed,false,assessed);
+  for(const id of ['workday','darwinbox','lever','workable']){
+    const row=rows.find(item=>item.id===id);
+    assert.equal(row.score,null);
+    assert.equal(row.delta,null);
+  }
+});
 test('older sessions retain resume input without pretending it has just been reviewed',()=>{
   const legacy={...draft(),company:'Hardware Team'};const restored=restoreWorkspace(legacy,day);
   assert.equal(restored.draft.text,legacy.text);assert.equal(restored.analysisInputs,null);assert.equal(restored.company,'Hardware Team');
@@ -46,10 +117,13 @@ test('changing a career area never fills or replaces a job description',()=>{
   const a=changeDomain(newWorkspace(day).draft,'ev');assert.equal(a.jd,'');assert.equal(a.domain,'ev');
   const custom={...draft(),jd:'My specific robotics vacancy'};assert.equal(changeDomain(custom,'robotics').jd,custom.jd);
 });
-test('review validation allows no JD and checks a custom career area',()=>{
-  assert.equal(validateReview({...draft(),jd:' '}),null);
+test('every review requires a job description and validates custom career areas',()=>{
+  for(const domain of ['aero','general','custom']){
+    for(const jd of ['', ' \n\t'])assert.match(validateReview({...draft(),domain,customDomain:'Data science',jd}),/job description/i);
+  }
   assert.match(validateReview({...draft(),domain:'custom',customDomain:''}),/career area/);
-  assert.equal(validateReview({...draft(),domain:'custom',customDomain:'Data science',jd:''}),null);
+  assert.equal(validateReview({...draft(),domain:'custom',customDomain:'Data science',jd:'Build Python dashboards.'}),null);
+  assert.equal(validateReview({...draft(),domain:'general',jd:'Build Python dashboards.'}),null);
   assert.match(validateReview({...draft(),criteria:['One']}),/3–5/);
   assert.equal(validateReview(draft()),null);
 });

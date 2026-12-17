@@ -16,7 +16,7 @@ A resume can look excellent on a page and still lose its structure when parsed. 
 
 Upload a resume, review the findings, preview wording fixes, and compare your revised CV with live European job listings. Job matches reads up to three pages from Arbeitnow, ranks listings by recognized skill overlap, and exports up to 25 matches with their evidence and links as an Excel workbook.
 
-> **Current scope:** a new workspace starts with a general, unscored resume review and an empty, optional job description. Users can choose any career area. A custom career area with a JD gets a literal word comparison, not specialist scoring. The detailed skill library, score and ATS scenarios currently focus on Indian mechanical engineering candidates across aerospace, EV, UAV and robotics.
+> **Current scope:** a review requires a resume and a job description. General and custom career reviews compare words from the job description. Targeted reviews also include scoring and ATS scenarios.
 
 ## Get started
 
@@ -50,11 +50,11 @@ The screenshot contains no personal resume. The [existing hosted workspace](http
 
 ## Take the tour
 
-1. **Resume & role.** Choose **Try a structured example** to load a real PDF with a fictional candidate. Or upload your own PDF, DOCX or UTF-8 TXT and paste a vacancy.
-2. **Review findings.** Start with the recommended actions. Open **Skill evidence** to see which mentions have dated project evidence, then **Parsed text** to inspect the actual extraction.
-3. **Test an application scenario.** In **ATS simulator**, choose the system named on a portal—or use **General review**. Replace the example answers and select **Check application answers**. Read the outcome, rule and evidence.
-4. **Inspect document integrity.** Open **AI Detector**. **Inspect test PDF** loads a fictional document containing hidden text and evaluator instructions; **Undo** restores the previous draft.
-5. **Improve & export.** Apply a supported edit, look for the success tick, and select **Update review**. Export the reviewed text, audit JSON or candidate profile, or print the audit to PDF.
+1. **Resume & role.** Upload a PDF, DOCX or UTF-8 TXT and paste a job description. Choose **See a sample review** to load a fictional resume and job description together.
+2. **Review findings.** Read what was found, which skills need stronger evidence, and what is missing. Open the document details to inspect reading order or hidden text. Mark Findings reviewed to continue to **Skill evidence**.
+3. **Improve.** Review the issues grouped by score impact, then choose **Fix all issues with AI** for a full draft preview. Add verified details when needed or open the manual preview, then apply the revised resume.
+4. **ATS comparison.** Compare the original and revised resume on eight local ATS simulations for supported roles. Each card shows the score change and the evidence behind it. Export the reviewed resume here.
+5. **Job matches.** Compare the reviewed resume against live job listings.
 
 **A changed draft needs a fresh review.** Editing the resume, job description, criteria, application answers or analysis date marks the results out of date and blocks exports until they match again.
 
@@ -148,9 +148,11 @@ For module responsibilities, source-position mapping, score execution and state 
 
 ## Privacy
 
-The application processes resume content in your browser. Its code makes no remote parsing, AI-model or vendor-ATS requests. It fetches its own sample documents when you choose an example. Opening Job matches requests public listings from Arbeitnow. The requests contain no resume text or search filters.
+Parsing, scoring and ATS simulations run in your browser. If you choose **Fix all issues with AI**, Cloudflare Workers AI receives your resume text, a summary of the findings, and any verified details you enter. Detected email addresses, phone numbers, and links are masked before sending. Opening Job matches fetches public listings from Arbeitnow; those requests contain no resume text or search filters.
 
-Draft text, extraction data, previews and the last analyzed input are stored in **this tab's `sessionStorage`**. This is browser storage, not encrypted document storage; browser session restoration may retain it. **Start over** clears the active workspace and offers a brief Undo. Exports stay under your control.
+Draft text, extraction data, previews, and the original text used for the ATS comparison are stored in **this tab's `sessionStorage`**. This is browser storage, not encrypted document storage; browser session restoration may retain it. **Start over** clears the active workspace and offers a brief Undo. Exports stay under your control.
+
+Optional accounts use Supabase. When you choose to save a Pro review, Shortlist stores the review type, diagnostic score where applicable, and aggregate counts in your account. The resume, job description, and evidence excerpts stay in the workspace. You can delete saved reviews in Review history. Stripe hosts the subscription checkout and billing portal.
 
 External documentation links open only when selected. Hosting providers have their own access and request-logging policies. See [Security](SECURITY.md) for handling untrusted files and reporting a problem.
 

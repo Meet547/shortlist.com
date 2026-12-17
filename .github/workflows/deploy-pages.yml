@@ -25,6 +25,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_SHORTLIST_BILLING: ${{ vars.VITE_SHORTLIST_BILLING }}
       - name: Deploy to the Pages project serving the public domain
         run: npx wrangler pages deploy .cloudflare/output/v1/workers/default/assets --project-name shortlist-site --branch main --commit-hash "$GITHUB_SHA"
         env:

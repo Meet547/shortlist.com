@@ -1,5 +1,5 @@
 import {unzipSync,strFromU8} from 'fflate';
-const descendants=(node,tag)=>[...node.getElementsByTagNameNS('*',tag)];
+const descendants=(node,tag)=>Array.from(node.getElementsByTagNameNS('*',tag));
 const attr=(node,name)=>node?.getAttribute(`w:${name}`)||node?.getAttribute(name)||'';
 export function wordRunRisks({hidden=false,color='',size=null}){
   const risks=[];
@@ -13,12 +13,18 @@ export function extractDOCX(bytes,name,Parser=DOMParser){
   let expanded=0,entries;const filenames=[];
   try{entries=unzipSync(bytes,{filter:file=>{filenames.push(file.name);expanded+=file.originalSize;if(expanded>50*1024*1024)throw new Error('Expanded archive too large.');return /^word\/(?:document\.xml|styles\.xml|header\d*\.xml|footer\d*\.xml|_rels\/document\.xml\.rels)$/.test(file.name);}});}catch{throw new Error('The DOCX archive is damaged or exceeds the 50 MB expanded limit.');}
   if(!entries['word/document.xml'])throw new Error('The archive has no Word document body.');
-  const parse=data=>{const doc=new Parser().parseFromString(strFromU8(data),'application/xml');if(doc.getElementsByTagName('parsererror').length)throw new Error('The DOCX contains invalid XML.');return doc;};
+  const parse=data=>{
+    try{
+      const doc=new Parser().parseFromString(strFromU8(data),'application/xml');
+      if(doc.getElementsByTagName('parsererror').length)throw new Error('Invalid XML');
+      return doc;
+    }catch{throw new Error('The DOCX contains invalid XML.');}
+  };
   const doc=parse(entries['word/document.xml']),forensicFindings=[],sourceRegions=[],styles=new Map();
   const properties=node=>{if(!node)return {};const hiddenNodes=descendants(node,'vanish').concat(descendants(node,'webHidden')),hidden=hiddenNodes.length?hiddenNodes.some(n=>!['0','false','off'].includes(attr(n,'val'))):null,color=attr(descendants(node,'color')[0],'val'),size=Number(attr(descendants(node,'sz')[0],'val'))/2;return {hidden,color,size:size||null};};
   if(entries['word/styles.xml'])for(const style of descendants(parse(entries['word/styles.xml']),'style'))styles.set(attr(style,'styleId'),{...properties(style),basedOn:attr(descendants(style,'basedOn')[0],'val')});
   const resolveStyle=(id,seen=new Set())=>{if(!id||seen.has(id)||!styles.has(id))return {};seen.add(id);const own=styles.get(id),base=resolveStyle(own.basedOn,seen);return {hidden:own.hidden??base.hidden??false,color:own.color||base.color||'',size:own.size??base.size??null};};
-  const paragraphText=p=>{const walk=node=>{if(node!==p&&node.localName==='p')return '';if(node.localName==='t')return node.textContent;if(node.localName==='tab')return '\t';if(['br','cr'].includes(node.localName))return '\n';return [...node.childNodes].map(walk).join('');};return walk(p);};
+  const paragraphText=p=>{const walk=node=>{if(node!==p&&node.localName==='p')return '';if(node.localName==='t')return node.textContent;if(node.localName==='tab')return '\t';if(['br','cr'].includes(node.localName))return '\n';return Array.from(node.childNodes??[],walk).join('');};return walk(p);};
   const paragraphs=descendants(doc,'p');let text='';
   for(const [index,p]of paragraphs.entries()){
     if(index)text+='\n';const paragraphStart=text.length,value=paragraphText(p);text+=value;

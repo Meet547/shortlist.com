@@ -1,0 +1,92 @@
+/* The rounded open state and spring-like reveal follow VantaUI's Core Accordion. */
+.app {
+  --disclosure-pop: cubic-bezier(.25, 1.35, .45, 1);
+  --disclosure-reveal: cubic-bezier(.16, 1, .3, 1);
+}
+
+.app details > summary:hover { color: #624782; }
+.app details > summary:focus-visible { outline-offset: -2px; }
+.search-scopes details[open] > summary > .lucide-chevron-down { transform: rotate(180deg); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app details {
+    transition: background-color 220ms ease, border-radius 340ms var(--disclosure-pop), margin-top 340ms var(--disclosure-pop);
+  }
+
+  .app details > summary { transition: color 180ms ease; }
+  .app details > summary .lucide-chevron-down,
+  .checklist-header > .lucide-chevron-down {
+    transition: transform 340ms var(--disclosure-pop);
+  }
+
+  .faq-toggle {
+    transition: rotate 390ms var(--disclosure-pop), color 220ms ease, background-color 220ms ease;
+  }
+  .faq-toggle::after { transition: scale 220ms var(--disclosure-reveal); }
+
+  @supports selector(details::details-content) and (interpolate-size: allow-keywords) {
+    .app details::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      overflow: clip;
+      opacity: 0;
+      transition:
+        block-size 300ms var(--disclosure-reveal),
+        opacity 180ms ease,
+        content-visibility 300ms allow-discrete;
+    }
+
+    .app details[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
+  }
+
+  @supports not (selector(details::details-content) and (interpolate-size: allow-keywords)) {
+    .app details[open] > :not(summary) {
+      animation: disclosure-appear 240ms var(--disclosure-reveal) both;
+    }
+  }
+
+  .checklist-content { animation: disclosure-appear 240ms var(--disclosure-reveal) both; }
+}
+
+@keyframes disclosure-appear {
+  from { opacity: 0; translate: 0 -4px; }
+  to { opacity: 1; translate: none; }
+}
+.checklist-header { align-items: center; }
+.checklist-header > svg { margin-top: 0; }
+.checklist-reveal { display: grid; grid-template-rows: 0fr; opacity: 0; }
+.checklist-clip { min-height: 0; overflow: hidden; }
+.checklist-item.expanded > .checklist-reveal { grid-template-rows: 1fr; opacity: 1; }
+.checklist-reveal .checklist-content { animation: none; }
+.checklist-ring { position: relative; width: 52px; height: 52px; margin-left: auto; flex: 0 0 52px; display: grid; place-items: center; color: #29252e; }
+.checklist-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke: currentColor; stroke-width: 3; }
+.checklist-ring .ring-track { opacity: .12; }
+.checklist-ring .ring-fill { stroke-linecap: round; }
+.checklist-ring span { font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; }
+@media(prefers-reduced-motion:no-preference) {
+  .checklist-reveal { transition: grid-template-rows 320ms cubic-bezier(.16,1,.3,1), opacity 220ms ease; }
+  .checklist-ring .ring-fill { transition: stroke-dashoffset 500ms cubic-bezier(.16,1,.3,1); }
+}
+.checklist-items, .checklist-progress, .checklist-content, .tool-disclosure .deductions,
+.tool-disclosure .panel-header { color: #111; }
+.checklist-header h3, .checklist-progress h3, .deductions strong,
+.deductions p, .deductions b, .deductions small { color: #111; }
+.check-status {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  padding: 4px 10px; border: 1px solid; border-radius: 999px;
+  font-size: 12px; line-height: 1.4; font-weight: 650; white-space: nowrap;
+}
+.check-status.is-complete { color: #146534; background: #e8f6ec; border-color: #abd9b9; }
+.check-status.is-missing { color: #a51e2b; background: #fdecee; border-color: #efb7bf; }
+.deductions strong + .check-status { margin-left: 10px; vertical-align: middle; }
+.deductions .check-dot.pass, .check-number.pass { color: #146534; background: #e8f6ec; border-color: #abd9b9; }
+.deductions .check-dot.warn { color: #a51e2b; background: #fdecee; border-color: #efb7bf; }
+@media(max-width:560px) {
+  .checklist-header { flex-wrap: wrap; gap: 9px; }
+  .checklist-header > div { min-width: 120px; }
+  .checklist-header .check-status { font-size: 11px; padding: 3px 8px; }
+  .deductions strong + .check-status { margin: 5px 0 0; display: table; }
+}

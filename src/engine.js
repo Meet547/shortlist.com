@@ -118,13 +118,13 @@ export function extractJD(jd,domain){
     if(/preferred|nice.to.have|desirable/i.test(line)&&line.length<100){section='preferred';continue;}
     if(/minimum qualifications|required qualifications|requirements|must.have/i.test(line)&&line.length<100){section='required';continue;}
     if(/application criteria/i.test(line)){section='other';continue;}
-    for(const s of SKILLS){if(matches(line,s).length)(section==='preferred'?preferred:section==='required'?required:[]).push(s.id);}
+    for(const s of SKILLS.filter(skill=>!['aero','ev','uav','robotics'].includes(domain)||skill.domains.some(area=>['aero','ev','uav','robotics'].includes(area)))){if(matches(line,s).length)(section==='preferred'?preferred:section==='required'?required:[]).push(s.id);}
   }
   const req=[...new Set(required)],pref=[...new Set(preferred)].filter(id=>!req.includes(id));
-  return {title:lines[0]?.replace(/\s+[—–].*$/,'').trim()||PRESETS[domain].title,required:req,preferred:pref,all:[...new Set([...req,...pref])],degreeRequired:/\b(B\.?\s?(?:Tech|E)\.?|bachelor|degree)\b/i.test(jd),minimumExperience:Number(jd.match(/(?:minimum|at least|minimum of)\s+(\d+)\+?\s*years?/i)?.[1]||0),graduationYears:[...new Set([...jd.matchAll(/\b(202[0-9])\b/g)].map(m=>m[1]))]};
+  return {broadCareer:!['aero','ev','uav','robotics'].includes(domain),title:lines[0]?.replace(/\s+[—–].*$/,'').trim()||PRESETS[domain].title,required:req,preferred:pref,all:[...new Set([...req,...pref])],degreeRequired:/\b(B\.?\s?(?:Tech|E)\.?|bachelor|degree)\b/i.test(jd),minimumExperience:Number(jd.match(/(?:minimum|at least|minimum of)\s+(\d+)\+?\s*years?/i)?.[1]||0),graduationYears:[...new Set([...jd.matchAll(/\b(202[0-9])\b/g)].map(m=>m[1]))]};
 }
 export function generatedQuery(jdInfo){
-  const groups=['("Mechanical" OR "Aerospace" OR "Mechatronics" OR "Automotive")'];
+  const groups=jdInfo.broadCareer?[]:['("Mechanical" OR "Aerospace" OR "Mechatronics" OR "Automotive")'];
   for(const id of jdInfo.required.slice(0,4)){
     const s=SKILLS.find(s=>s.id===id);groups.push('('+[...new Set(s.aliases.slice(0,3))].map(a=>'"'+a+'"').join(' OR ')+')');
   }
@@ -176,7 +176,7 @@ export function analyze({text,jd,domain='aero',extraction={},application=DEFAULT
   const dualPassed=dualAudit.filter(s=>s.hasFull&&s.hasAcronym).length;
   const bullets=blocks.flatMap(b=>b.Evidence.map(l=>({...l,...impactElements(l.text),Organization:b.Organization}))),impact=ratio(bullets.filter(b=>b.complete).length,bullets.length);
   const educationText=document.zones.Education.map(l=>l.text).join('\n');
-  const degreeOK=/B\.?\s*(Tech|E)\.?|Bachelor(?:\s+of)?\s+(?:Technology|Engineering)/i.test(educationText)&&/Mechanical|Aerospace|Mechatronics|Automotive/i.test(educationText);
+  const degreeOK=/B\.?\s*(Tech|E)\.?|Bachelor(?:\s+of)?\s+(?:Technology|Engineering)/i.test(educationText)&&(!['aero','ev','uav','robotics'].includes(domain)||/Mechanical|Aerospace|Mechatronics|Automotive/i.test(educationText));
   const gradYears=[...educationText.matchAll(/\b(20\d{2})\b/g)].map(m=>m[1]);
   const cgpa=educationText.match(/(?:CGPA|GPA)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/i);
   const headerTitle=document.zones.ContactHeader.slice(1,6).filter(l=>!emailRe.test(l.text)&&!phoneRe.test(l.text)&&!/https?:|www\./i.test(l.text)&&!(contact.Location&&l.text.includes(contact.Location))).map(l=>l.text).join('\n');
@@ -196,7 +196,13 @@ export function analyze({text,jd,domain='aero',extraction={},application=DEFAULT
   const certificationText=document.zones.Certifications_Publications.map(l=>l.text).join('\n');
   const certificationMatch=ratio(SKILLS.filter(s=>jdInfo.all.includes(s.id)&&matches(certificationText,s).length).length,jdInfo.all.length);
   const contextualCoverage=ratio(matched.reduce((n,s)=>n+s.ContextualWeight,0),jdInfo.all.length);
-  const zia=rounded(100*(0.45*contextualCoverage+0.25*roleAlignment+0.2*Number(degreeOK)+0.1*Math.max(certificationMatch,ratio(matched.length,jdInfo.all.length))));
+  const alignmentFactors=[
+    {label:'Skill evidence',weight:45,coverage:contextualCoverage},
+    {label:'Project alignment',weight:25,coverage:roleAlignment},
+    {label:'Degree evidence',weight:20,coverage:Number(degreeOK)},
+    {label:'Keywords and certifications',weight:10,coverage:Math.max(certificationMatch,ratio(matched.length,jdInfo.all.length))}
+  ];
+  const zia=rounded(alignmentFactors.reduce((score,factor)=>score+factor.weight*factor.coverage,0));
   const layoutProblems=[...(extraction.issues||[])];
   const graphicBars=/(?:SOLIDWORKS|CATIA|ANSYS|MATLAB|Python|skills?)\s*[:|\s]+\d{1,3}\s*%|\[[|█.\s]{4,}\]|[★☆]{3,}/i.test(text);
   if(graphicBars)layoutProblems.push({severity:'warning',code:'graphic-bars',message:'Graphic proficiency ratings detected. Replace percentages or stars with project evidence.'});
@@ -231,7 +237,7 @@ export function analyze({text,jd,domain='aero',extraction={},application=DEFAULT
   else if(Number(cgpa[1])<7)warnings.push('CGPA is below the illustrative 7/10 filter. Employer requirements vary.');
   if(gradYears.length&&!gradYears.includes(application.graduation))warnings.push('Application graduation year differs from the extracted education dates. Verify both.');
   const profile={Schema:'Shortlist HR-JSON-inspired candidate profile',SchemaVersion:ENGINE_VERSION,AsOf:asOf,CandidateProfile:{ContactInfo:contact,Education:[{RawText:educationText,DegreeEligible:degreeOK,GraduationYears:gradYears,CGPA:cgpa?Number(cgpa[1]):null,Scale:cgpa?Number(cgpa[2]):null}],ExperienceBlocks:blocks,CalculatedEmploymentMonths:totalMonths,ExtractedSkills:skills.map(({full,acronym,dual,Required,Preferred,...s})=>s)},Diagnostics:{SecurityAudit:{...security,scoreText:undefined},Score:total,Pillars:pillars,GeometryVerified:!!extraction.geometryVerified,Issues:layoutProblems,ApplicationGate:gate,Assumptions:'Deterministic educational simulation. App-owned taxonomy, not vendor-certified HR-JSON. Month duration is end minus start; overlapping intervals are counted once. PDF table/vector inference is heuristic. No OCR or external AI is used.'}};
-  return {rawText,scoringText:text,security,total,pillars,document,blocks,contact,skills,matched,anchoredMatched,dualAudit,bullets,degreeOK,gradYears,cgpa,jdInfo,fields,query,search,grade,criteria,zia,roleAlignment,gate,checklist,layoutProblems,warnings,profile,extraction,domain,asOf,topTokens,headlineCoverage,titleMatch,provisional:!extraction.geometryVerified};
+  return {rawText,scoringText:text,security,total,pillars,document,blocks,contact,skills,matched,anchoredMatched,dualAudit,bullets,degreeOK,gradYears,cgpa,jdInfo,fields,query,search,grade,criteria,zia,alignmentFactors,roleAlignment,gate,checklist,layoutProblems,warnings,profile,extraction,domain,asOf,topTokens,headlineCoverage,titleMatch,provisional:!extraction.geometryVerified};
 }
 export function headlineKit(result){
   const found=result.topTokens.filter(s=>result.skills.some(x=>x.TaxonomyID===s.id)).map(s=>s.name);
