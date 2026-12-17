@@ -4,7 +4,7 @@ import {ReviewTabs} from './review-tabs.jsx';
 import {SiteFooter} from './site-footer.jsx';
 import {useInteractionFeedback} from './interaction-feedback.jsx';
 import {CareerPicker} from './career-picker.jsx';
-import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {ArrowRight,ArrowLeft,ArrowDownToLine,Check,ChevronDown,ChevronRight,FileText,Upload,LockKeyhole,ListChecks,Info,X,RefreshCw,RotateCcw,HelpCircle,Braces} from 'lucide-react';
 import {PRESETS} from './data.js';
@@ -72,10 +72,25 @@ function App(){
   const readingResume=busy&&busyMessage==='Reading your resume';
   const jobDescriptionError=step==='setup'&&error===JOB_DESCRIPTION_REQUIRED;
 
+  const pendingSession=useRef(null);
+  useLayoutEffect(()=>{pendingSession.current=workspace;},[workspace]);
+  const flushSession=useCallback(()=>{
+      if(!pendingSession.current)return;
+      try{
+        sessionStorage.setItem('shortlist-session',JSON.stringify(pendingSession.current));
+        pendingSession.current=null;
+      }catch{
+        setNotice('This tab’s storage is full. Your draft is still open; export it before closing the tab.');
+      }
+  },[]);
   useEffect(()=>{
-    try{sessionStorage.setItem('shortlist-session',JSON.stringify(workspace));}
-    catch{setNotice('This tab’s storage is full. Your draft is still open; export it before closing the tab.');}
-  },[workspace]);
+    window.addEventListener('pagehide',flushSession);
+    return ()=>window.removeEventListener('pagehide',flushSession);
+  },[flushSession]);
+  useEffect(()=>{
+    const timer=setTimeout(flushSession,300);
+    return ()=>clearTimeout(timer);
+  },[workspace,flushSession]);
   useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>setNotice(''),(notice==='Workspace cleared for this tab.'||notice.startsWith('Loaded fictional audit'))?10000:4500);return()=>clearTimeout(timer);},[notice]);
   useEffect(()=>{
     if(step!=='ats'||!result||!focusComparison.current)return;

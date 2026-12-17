@@ -1,4 +1,4 @@
-import React,{useMemo,useState} from 'react';
+import React,{useDeferredValue,useMemo,useState} from 'react';
 import {Check,AlertTriangle,ChevronDown,ArrowRight,ShieldCheck} from 'lucide-react';
 import {Panel,Button,Badge,Copy,TextareaField} from './ui.jsx';
 import {compareExpectedText,textRunStatus} from './extraction-audit.js';
@@ -10,7 +10,8 @@ export function ExtractionInspector({result}){
   const raw=result.rawText??result.text,[pageIndex,setPageIndex]=useState(0),[selected,setSelected]=useState(null),[overlay,setOverlay]=useState(true),[reference,setReference]=useState('');
   const pages=result.extraction.segments||[],page=pages[pageIndex];
   const runs=useMemo(()=>page?.segments.filter(s=>s.text.trim()).map(segment=>({...segment,...textRunStatus(segment,raw,result.security,result.extraction,page)}))||[],[page,raw,result]);
-  const referenceRows=useMemo(()=>compareExpectedText(reference,raw),[reference,raw]);
+  const deferredReference=useDeferredValue(reference);
+  const referenceRows=useMemo(()=>compareExpectedText(deferredReference,raw),[deferredReference,raw]);
   const selectedRun=runs[selected];
   const issues=result.layoutProblems??result.issues;
   let offset=0;const rawLines=raw.split('\n').map((text,index)=>{const start=offset;offset+=text.length+1;const excluded=result.security.excludedRanges.some(r=>r.start<offset&&r.end>start);const warning=issues.some(p=>p.line===index+1);return {text,line:index+1,status:!text.trim()?'blank':excluded?'excluded':warning?'review':'found'};});
@@ -20,7 +21,7 @@ export function ExtractionInspector({result}){
       <div className="inspector-toolbar"><label><input type="checkbox" checked={overlay} onChange={e=>setOverlay(e.target.checked)}/> Show text boxes</label><span>{runs.filter(r=>r.status==='found').length} extracted · {runs.filter(r=>r.status==='review').length} need review · {runs.filter(r=>r.status==='excluded').length} excluded</span></div>
       <div className="page-inspector-grid"><div className="original-page"><svg viewBox={`0 0 ${page.width} ${page.height}`} role="group" aria-label={`Original PDF page ${page.number} with selectable text overlays`}>
         <rect width={page.width} height={page.height} fill="#fff"/>
-        {page.preview?<image href={page.preview} width={page.width} height={page.height}/>:<text x="22" y="30" fontSize="12" fill="currentColor">Preview unavailable. Boxes show where text was found.</text>}
+        {page.preview?<foreignObject width={page.width} height={page.height}><img src={page.preview} width={page.width} height={page.height} loading="lazy" decoding="async" alt=""/></foreignObject>:<text x="22" y="30" fontSize="12" fill="currentColor">Preview unavailable. Boxes show where text was found.</text>}
         {overlay&&runs.map((run,index)=><rect key={index} className={`text-run ${run.status} ${selected===index?'selected':''}`} x={run.x} y={run.y} width={Math.max(run.width,2)} height={Math.max(run.height,2)} tabIndex="0" role="button" aria-label={`${run.label}: ${run.text}`} onClick={()=>setSelected(index)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setSelected(index);}}}><title>{run.label}: {run.text}</title></rect>)}
       </svg></div><div className="run-details"><h4>Text-run details</h4>{selectedRun?<><div className={`run-status ${selectedRun.status}`}><i className={`status-dot ${selectedRun.status}`}/>{selectedRun.label}</div><blockquote>{visibleControls(selectedRun.text)}</blockquote><p>{selectedRun.reason}</p><dl><div><dt>Position</dt><dd>X {selectedRun.x.toFixed(1)} · Y {selectedRun.y.toFixed(1)} pt</dd></div><div><dt>Font height</dt><dd>{selectedRun.height.toFixed(1)} pt</dd></div><div><dt>Preview visibility</dt><dd>{selectedRun.visibility||'Not inspected'}</dd></div><div><dt>Raw character span</dt><dd>{selectedRun.start??'—'}–{selectedRun.end??'—'}</dd></div></dl></>:<p>Select a text box to see its details.</p>}<div className="subtle-note"><p>Scanned pages and text drawn as shapes can be missed.</p></div></div></div>
     </Panel>}

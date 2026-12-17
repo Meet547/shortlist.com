@@ -1,4 +1,4 @@
-import React,{useEffect,useMemo,useRef,useState} from 'react';
+import React,{useDeferredValue,useEffect,useMemo,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,Check,ChevronDown,LoaderCircle,Pencil,Sparkles} from 'lucide-react';
 import {Badge,Button,Notice,TextareaField} from './ui.jsx';
 import {Checklist} from './detail-views.jsx';
@@ -25,7 +25,7 @@ export function ImproveFlow({result,analysisInputs,draft,canCompare,textInput,on
   const waiting=draft.text!==analysisInputs.text&&!updated;
   const current=updated?.result??result;
   const source=waiting||updated?.error?'':current.security.scoreText.trim();
-  const previewText=preview?.text;
+  const previewText=useDeferredValue(preview?.text);
   const previewInput=useMemo(()=>stage==='preview'&&previewText?.trim()?textInput(previewText):null,[textInput,previewText,stage]);
   const projection=useResumeAnalysis(previewInput,150);
   const projected=projection?.result;
