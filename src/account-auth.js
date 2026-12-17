@@ -84,8 +84,8 @@ export async function readAccountLink(){
   const token=new URLSearchParams(url.hash.slice(1)).get('token_hash');
   const code=url.searchParams.get('code');
   const isRecovery=url.pathname.replace(/\/$/,'')==='/reset-password';
-  const auth=await getAuth();
   window.history.replaceState(window.history.state,'',url.pathname);
+  const auth=await getAuth();
 
   if(token){
     return auth.verifyOtp({token_hash:token,type:isRecovery?'recovery':'email'});
