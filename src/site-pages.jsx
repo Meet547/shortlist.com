@@ -6,7 +6,6 @@ import {authConfigured,getAuth,authMessage,billingEnabled,openBilling,proRequest
 import {SiteLink,useSiteNavigation} from './site-navigation.jsx';
 import {LazyView} from './lazy-view.jsx';
 import {history} from './lazy-screens.js';
-import './site-pages.css';
 
 export function ProductPages({account}){
   const {path}=useSiteNavigation();

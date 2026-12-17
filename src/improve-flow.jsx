@@ -8,7 +8,6 @@ import {ResumeCleanup} from './resume-cleanup.jsx';
 import {improvementGroups,rewriteBrief,skillEvidence} from './improvement.js';
 import {maskRevisionContacts,MAX_DETAILS_LENGTH,MAX_RESUME_LENGTH,restoreRevisionContacts,validRevision} from './resume-revision.js';
 import {useResumeAnalysis} from './use-resume-analysis.js';
-import './improve-flow.css';
 
 const stages=[['issues','Fix issues'],['preview','Review resume preview']];
 

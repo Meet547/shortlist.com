@@ -1,8 +1,9 @@
 import {usePauseHiddenMotion} from './looping-motion.js';
 import {focusHeading,reducedMotion,transitionView} from './view-transition.js';
 import {LazyView,preloadOnIntent} from './lazy-view.jsx';
-import {productScreen,stepScreen,improve,ats,jobs,pipeline,skills,methodology,extractionInspector,securityInspector,saveReview} from './lazy-screens.js';
-import {ReviewTabs} from './review-tabs.jsx';
+import {productScreen,stepScreen,improve,ats,jobs,reviewTabs,pipeline,skills,methodology,extractionInspector,securityInspector,saveReview} from './lazy-screens.js';
+import './review-feedback.css';
+import './improve-flow.css';
 import {SiteFooter} from './site-footer.jsx';
 import {useInteractionFeedback} from './interaction-feedback.jsx';
 import {CareerPicker} from './career-picker.jsx';
@@ -25,6 +26,7 @@ import {LoadingScreen,WorkspaceOpening} from './loading-screen.jsx';
 import {ErrorBoundary} from './error-boundary.jsx';
 import {SiteLink,SiteNavigation,useSiteNavigation} from './site-navigation.jsx';
 import {billingEnabled,useAccount} from './account-auth.js';
+import './site-pages.css';
 import './disclosures.css';
 
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -160,7 +162,7 @@ function App(){
       if(destination==='setup'){setReviewTab('summary');setDocumentView(null);}
     };
     if(destination==='setup'){
-      void moveStep(()=>{focusResult.current='review';update();});
+      void moveStep(()=>{focusResult.current='review';update();},reviewTabs);
     }else update();
     return true;
   }
@@ -265,7 +267,7 @@ function App(){
           <li>Compare your resume with live job listings.</li>
         </ol><LazyView view={methodology}/><Button onClick={()=>toggleGuide(false)}><ArrowLeft size={14}/> Back to workspace</Button></>:<>
           {step==='setup'&&<>
-            <WorkspaceIntro onExample={()=>loadExample(true)} busy={busy}/>
+            <WorkspaceIntro onExample={()=>loadExample(true)} busy={busy} {...preloadOnIntent(reviewTabs.load)}/>
             <div className="setup-grid">
               <section className="input-section" aria-labelledby="resume-heading"><div className="section-title"><FileText className="section-icon" size={21}/><div><h2 id="resume-heading">Your resume</h2></div></div>
                 <div className="resume-upload-frame">
@@ -314,7 +316,7 @@ function App(){
                 <details className="advanced-options"><summary>Optional review settings <ChevronDown size={14}/></summary><div className="form-grid"><label>Company or team<input value={company} maxLength={120} onChange={e=>setCompany(e.target.value)} placeholder="Used in the follow-up draft"/></label><label>Calculate experience as of<input type="date" value={asOf} max={today()} onChange={e=>setDraft('asOf',e.target.value)}/></label></div></details>
               </section>
             </div>
-            <div className="setup-bottom"><p><LockKeyhole size={14}/> Your resume is reviewed and saved in this browser tab.</p><Button kind="primary" onClick={()=>runReview('setup')} disabled={busy}>Review resume <ArrowRight size={16}/></Button></div>
+            <div className="setup-bottom"><p><LockKeyhole size={14}/> Your resume is reviewed and saved in this browser tab.</p><Button kind="primary" onClick={()=>runReview('setup')} disabled={busy} {...preloadOnIntent(reviewTabs.load)}>Review resume <ArrowRight size={16}/></Button></div>
             <details className="advanced-options"><summary>Test a two-column resume <ChevronDown size={14}/></summary><Button onClick={()=>loadExample(false)} disabled={busy}>Load two-column example</Button></details>
           </>}
           {step==='review'&&result&&<div className="review-flow">
@@ -323,7 +325,7 @@ function App(){
               <span><FileText size={14} aria-hidden="true"/>{analysisInputs.extraction.name||'Pasted resume'}{isExample&&<Badge>Fictional example</Badge>}</span>
               <button className="inline-link" onClick={()=>go('setup')}>Change resume or role</button>
             </div>
-            <ReviewTabs tabs={REVIEW_TABS} value={reviewTab} onChange={setReviewTab} completed={reviewedSections}>
+            <LazyView view={reviewTabs} tabs={REVIEW_TABS} value={reviewTab} onChange={setReviewTab} completed={reviewedSections}>
               {reviewTab==='summary'?<>
                 <Findings result={result}/>
                 <section className="review-document" aria-labelledby="review-document-title">
@@ -344,7 +346,7 @@ function App(){
                   </details>
                 </section>
               </>:common?<><div className="view-intro"><h2>Which skills have supporting evidence?</h2><p>Open a skill to read the resume lines and dates behind it.</p></div><LazyView view={skills} result={result}/></>:<GeneralSkillEvidence result={result}/>}
-            </ReviewTabs>
+            </LazyView>
             <div className="page-end review-section-actions">
               <Button onClick={()=>reviewTab==='summary'?go('setup'):navigate('summary')}><ArrowLeft size={14}/> {reviewTab==='summary'?'Resume & role':'Back to findings'}</Button>
               <Button kind="primary" onClick={finishReviewSection} {...preloadOnIntent((reviewAdvance.next?skills:improve).load)}>{reviewAdvance.next?'Mark reviewed & see skill evidence':'Continue to Improve'} <ArrowRight size={14}/></Button>

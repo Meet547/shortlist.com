@@ -3,7 +3,6 @@ import {ArrowUpRight,Check,FileCheck2,Layers} from 'lucide-react';
 import {TesselButton} from './components/ui/tessel-button';
 import {billingEnabled} from './account-auth.js';
 import {SiteLink} from './site-navigation.jsx';
-import './site-pages.css';
 
 const features=['PDF and DOCX resume diagnostics','Role-specific feedback and ATS checks','Resume cleanup, job matching, and exports'];
 const questions=[

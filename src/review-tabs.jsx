@@ -1,7 +1,6 @@
 import React from 'react';
 import {Tabs} from '@base-ui/react/tabs';
 import {NotebookPen,Fingerprint,Check} from 'lucide-react';
-import './review-feedback.css';
 
 const icons={summary:NotebookPen,skills:Fingerprint};
 export function ReviewTabs({tabs,value,onChange,completed,children}){
