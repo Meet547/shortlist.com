@@ -3,9 +3,13 @@ import React,{lazy,Suspense} from 'react';
 class ChunkError extends Error {}
 
 export function lazyView(importModule,name){
-  let pending;
-  const load=()=>pending??=importModule().catch(cause=>{throw new ChunkError('Shortlist could not load this screen.',{cause});});
-  const Component=lazy(async()=>({default:(await load())[name]}));
+  let pending,loaded;
+  const load=()=>pending??=importModule().then(module=>{
+    loaded={default:module[name]};
+    return loaded;
+  }).catch(cause=>{throw new ChunkError('Shortlist could not load this screen.',{cause});});
+  // Let React read an already preloaded screen during the synchronous DOM update.
+  const Component=lazy(()=>loaded?{then:resolve=>resolve(loaded)}:load());
   return {Component,load};
 }
 

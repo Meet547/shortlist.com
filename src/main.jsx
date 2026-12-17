@@ -1,3 +1,4 @@
+import {focusHeading,reducedMotion,transitionView} from './view-transition.js';
 import {LazyView,preloadOnIntent} from './lazy-view.jsx';
 import {productScreen,stepScreen,improve,ats,jobs,pipeline,skills,methodology,extractionInspector,securityInspector,saveReview} from './lazy-screens.js';
 import {ReviewTabs} from './review-tabs.jsx';
@@ -50,7 +51,7 @@ function App(){
   const [undoWorkspace,setUndoWorkspace]=useState(null);
   const [uploadCompletion,setUploadCompletion]=useState(0),[draggingResume,setDraggingResume]=useState(false);
   const uploadRef=useRef(null),uploadButtonRef=useRef(null),operationRef=useRef(0);
-  const focusComparison=useRef(false);
+  const focusResult=useRef(null),stepNavigation=useRef(0),pointerFrame=useRef(0);
   const {draft,analysisInputs,company,isExample,applicationReviewed,reviewedSections,resumeApproved,atsChecked,atsBaselineText}=workspace;
   const {text,jd,domain,customDomain,extraction,application,asOf,criteria}=draft;
   const review=useResumeAnalysis(analysisInputs);
@@ -93,10 +94,11 @@ function App(){
   },[workspace,flushSession]);
   useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>setNotice(''),(notice==='Workspace cleared for this tab.'||notice.startsWith('Loaded fictional audit'))?10000:4500);return()=>clearTimeout(timer);},[notice]);
   useEffect(()=>{
-    if(step!=='ats'||!result||!focusComparison.current)return;
-    focusComparison.current=false;
-    document.getElementById('ats-heading')?.focus({preventScroll:true});
-  },[step,result]);
+    if(!inWorkspace||!result||focusResult.current!==step)return;
+    focusResult.current=null;
+    focusHeading('.workspace main h1');
+  },[step,result,inWorkspace]);
+  useEffect(()=>()=>cancelAnimationFrame(pointerFrame.current),[]);
   const setDraft=(key,value)=>setWorkspace(w=>({...w,draft:{...w.draft,[key]:value},atsChecked:false}));
   const setCompany=value=>setWorkspace(w=>({...w,company:value}));
   const setCriteria=value=>setDraft('criteria',value);
@@ -105,26 +107,42 @@ function App(){
     setWorkspace(w=>({...w,draft:{...w.draft,jd:value,criteria:null},atsChecked:false}));
     if(jobDescriptionError&&value.trim())setError('');
   }
+  async function moveStep(update,view,selector='.workspace main h1'){
+    const id=++stepNavigation.current;
+    if(view)await view.load().catch(()=>{});
+    if(id!==stepNavigation.current)return;
+    let committed=false;
+    transitionView(()=>{
+      if(id!==stepNavigation.current)return;
+      update();
+      committed=true;
+    },()=>{
+      if(!committed)return;
+      window.scrollTo({top:0,behavior:'instant'});
+      focusHeading(selector);
+    });
+  }
   function go(next){
     if(next!=='setup'&&!canReview)return;
     if(next==='improve'&&!reviewComplete)return;
     if(next==='ats'&&!canCompare)return;
     if(next==='jobs'&&!canFindJobs)return;
-    setStep(next);setHelp(false);setError('');window.scrollTo({top:0,behavior:'instant'});
+    if(next===step&&!help)return;
+    void moveStep(()=>{setStep(next);setHelp(false);setError('');},stepScreen(next));
   }
   function navigate(destination){
     if(destination==='pipeline')setDocumentView('parsed');
     setReviewTab(destination==='skills'&&reviewedSections.includes('summary')?'skills':'summary');
     go('review');
   }
-  function openFromFooter(showGuide){
+  function toggleGuide(open){
+    void moveStep(()=>setHelp(open),open?methodology:stepScreen(step));
+  }
+  async function openFromFooter(showGuide){
+    if(inWorkspace){toggleGuide(showGuide);return;}
+    if(showGuide)await methodology.load().catch(()=>{});
     setHelp(showGuide);
-    if(showGuide)navigateSite('/');
-    window.scrollTo({top:0,behavior:'instant'});
-    requestAnimationFrame(()=>{
-      const heading=document.querySelector('.workspace:not([hidden]) h1');
-      if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
-    });
+    if(showGuide)void navigateSite('/');
   }
   function runReview(destination=step,confirmAnswers=false,nextDraft=draft,progress={}){
     const validation=validateReview(nextDraft);
@@ -134,36 +152,39 @@ function App(){
       return false;
     }
     const newReview=destination==='setup'&&stale;
-    setWorkspace(w=>({...w,draft:nextDraft,analysisInputs:nextDraft,applicationReviewed:confirmAnswers||w.applicationReviewed,
-      ...(newReview?{reviewedSections:[],resumeApproved:false,atsChecked:false,atsBaselineText:null}:progress)}));
-    setError('');
-    setStep(destination==='setup'?'review':destination);setHelp(false);
-    if(destination==='setup'){setReviewTab('summary');setDocumentView(null);window.scrollTo({top:0,behavior:'instant'});}
+    const update=()=>{
+      setWorkspace(w=>({...w,draft:nextDraft,analysisInputs:nextDraft,applicationReviewed:confirmAnswers||w.applicationReviewed,
+        ...(newReview?{reviewedSections:[],resumeApproved:false,atsChecked:false,atsBaselineText:null}:progress)}));
+      setError('');
+      setStep(destination==='setup'?'review':destination);setHelp(false);
+      if(destination==='setup'){setReviewTab('summary');setDocumentView(null);}
+    };
+    if(destination==='setup'){
+      void moveStep(()=>{focusResult.current='review';update();});
+    }else update();
     return true;
   }
   function finishReviewSection(){
     const {sections,next}=reviewAdvance;
-    setWorkspace(w=>({...w,reviewedSections:sections,
-      atsBaselineText:!next&&!w.resumeApproved?w.atsBaselineText??result.security.scoreText:w.atsBaselineText}));
-    if(next)setReviewTab(next);
-    else setStep('improve');
-    setError('');
-    window.scrollTo({top:0,behavior:'instant'});
-    requestAnimationFrame(()=>{
-      const target=next?'.review-tabs [aria-selected="true"]':'#improve-heading';
-      document.querySelector(target)?.focus({preventScroll:true});
-    });
+    void moveStep(()=>{
+      setWorkspace(w=>({...w,reviewedSections:sections,
+        atsBaselineText:!next&&!w.resumeApproved?w.atsBaselineText??result.security.scoreText:w.atsBaselineText}));
+      if(next)setReviewTab(next);
+      else setStep('improve');
+      setError('');
+    },next?skills:improve,next?'.review-tabs [aria-selected="true"]':'#improve-heading');
   }
   function approveResume(value){
-    const approved=runReview('ats',false,draftWithText(draft,value),{
-      resumeApproved:true,atsChecked:true,atsBaselineText:atsBaselineText??result.security.scoreText
-    });
-    if(approved){
-      focusComparison.current=true;
-      setNotice('Resume applied.');
-      window.scrollTo({top:0,behavior:'instant'});
-    }
-    return approved;
+    const nextDraft=draftWithText(draft,value);
+    void moveStep(()=>{
+      const approved=runReview('ats',false,nextDraft,{
+        resumeApproved:true,atsChecked:true,atsBaselineText:atsBaselineText??result.security.scoreText
+      });
+      if(approved){
+        focusResult.current='ats';
+        setNotice('Resume applied.');
+      }
+    },ats);
   }
   function editText(value){
     setWorkspace(w=>value===w.draft.text?w:{...w,draft:draftWithText(w.draft,value),resumeApproved:false,atsChecked:false});
@@ -190,7 +211,7 @@ function App(){
       const exampleInputs={...draft,text:parsed.text,extraction:parsed.extraction,domain:sampleDomain,jd:PRESETS[sampleDomain].jd,criteria:null};
       setWorkspace(w=>({...w,isExample:true,applicationReviewed:false,draft:exampleInputs,analysisInputs:exampleInputs,reviewedSections:[],resumeApproved:false,atsChecked:false,atsBaselineText:null}));
       setDocumentView(null);
-      setStep('review');setReviewTab('summary');setNotice('Showing a fictional example. Choose Resume & role to add your own document.');window.scrollTo({top:0,behavior:'instant'});
+      focusResult.current='review';setStep('review');setReviewTab('summary');setNotice('Showing a fictional example. Choose Resume & role to add your own document.');window.scrollTo({top:0,behavior:'instant'});
     }catch(e){if(operation===operationRef.current)setError(e.message);}
     finally{if(operation===operationRef.current)setBusy(false);}
   }
@@ -200,7 +221,7 @@ function App(){
       const parsed=await parseFile(new File([await response.blob()],`security-audit-demo.${type}`,{type:type==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));
       if(operation!==operationRef.current)return;
       const inputs={...draft,text:parsed.text,extraction:parsed.extraction,jd:PRESETS.aero.jd,domain:'aero',criteria:null};
-      setUndoWorkspace({workspace,step,reviewTab,documentView});setWorkspace(w=>({...w,isExample:true,applicationReviewed:false,draft:inputs,analysisInputs:inputs,reviewedSections:[],resumeApproved:false,atsChecked:false,atsBaselineText:null}));setStep('review');setReviewTab('summary');setDocumentView('security');setNotice('Loaded fictional audit test document. Undo restores your previous draft.');
+      setUndoWorkspace({workspace,step,reviewTab,documentView});setWorkspace(w=>({...w,isExample:true,applicationReviewed:false,draft:inputs,analysisInputs:inputs,reviewedSections:[],resumeApproved:false,atsChecked:false,atsBaselineText:null}));focusResult.current='review';setStep('review');setReviewTab('summary');setDocumentView('security');setNotice('Loaded fictional audit test document. Undo restores your previous draft.');
     }catch(error){if(operation===operationRef.current)setError(error.message);}finally{if(operation===operationRef.current)setBusy(false);}
   }
   function reset(){
@@ -218,7 +239,7 @@ function App(){
         <SiteLink className="product-account-link" href={account.session?'/account':'/login'}>{account.session?'Account':'Log in'}</SiteLink>
       </nav>
       {inWorkspace&&<div className="header-actions">
-        <Button kind="header-action header-help" data-guide-open={help} {...preloadOnIntent(methodology.load)} onClick={()=>{setHelp(!help);window.scrollTo({top:0,behavior:'instant'});}}>
+        <Button kind="header-action header-help" data-guide-open={help} {...preloadOnIntent(methodology.load)} onClick={()=>toggleGuide(!help)}>
           {help?<ArrowLeft size={15} aria-hidden="true"/>:<HelpCircle size={15} aria-hidden="true"/>}
           {help?'Workspace':'How it works'}
         </Button>
@@ -242,7 +263,7 @@ function App(){
           <li>Fix issues and approve your resume preview.</li>
           <li>Compare ATS simulations for the original and revised resume.</li>
           <li>Compare your resume with live job listings.</li>
-        </ol><LazyView view={methodology}/><Button onClick={()=>setHelp(false)}><ArrowLeft size={14}/> Back to workspace</Button></>:<>
+        </ol><LazyView view={methodology}/><Button onClick={()=>toggleGuide(false)}><ArrowLeft size={14}/> Back to workspace</Button></>:<>
           {step==='setup'&&<>
             <WorkspaceIntro onExample={()=>loadExample(true)} busy={busy}/>
             <div className="setup-grid">
@@ -252,8 +273,13 @@ function App(){
                     aria-busy={readingResume} data-dragging={draggingResume&&!busy}
                     onClick={()=>uploadRef.current?.click()}
                     onPointerMove={e=>{
-                      const box=e.currentTarget.getBoundingClientRect();
-                      e.currentTarget.style.setProperty('--upload-pointer',`${e.clientX-box.left}px ${e.clientY-box.top}px`);
+                      if(reducedMotion())return;
+                      const {currentTarget,clientX,clientY}=e;
+                      cancelAnimationFrame(pointerFrame.current);
+                      pointerFrame.current=requestAnimationFrame(()=>{
+                        const box=currentTarget.getBoundingClientRect();
+                        currentTarget.style.setProperty('--upload-pointer',`${clientX-box.left}px ${clientY-box.top}px`);
+                      });
                     }}
                     onDragOver={e=>{
                       e.preventDefault();

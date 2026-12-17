@@ -1,3 +1,4 @@
+import {transitionView} from './view-transition.js';
 import React,{useDeferredValue,useEffect,useMemo,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,Check,ChevronDown,LoaderCircle,Pencil,Sparkles} from 'lucide-react';
 import {Badge,Button,Notice,TextareaField} from './ui.jsx';
@@ -35,9 +36,12 @@ export function ImproveFlow({result,analysisInputs,draft,canCompare,textInput,on
   const canGenerate=Boolean(source)&&source.length<=MAX_RESUME_LENGTH;
 
   function move(next){
-    setStage(next);setError('');
-    window.scrollTo({top:0,behavior:'instant'});
-    requestAnimationFrame(()=>heading.current?.focus({preventScroll:true}));
+    transitionView(()=>{
+      setStage(next);setError('');
+    },()=>{
+      window.scrollTo({top:0,behavior:'instant'});
+      heading.current?.focus({preventScroll:true});
+    });
   }
 
   async function generate(event){
