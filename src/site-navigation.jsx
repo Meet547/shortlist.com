@@ -25,12 +25,12 @@ export function SiteNavigation({children}){
     if(!pop&&destination.href===window.location.href)return;
     const next=destination.pathname.replace(/\/$/,'')||'/';
     const id=++navigationId.current;
+    if(entry.current)positions.current.set(entry.current,window.scrollY);
     await loadRoute(next);
     if(id!==navigationId.current)return;
     let committed=false;
     transitionView(()=>{
       if(id!==navigationId.current)return;
-      if(entry.current)positions.current.set(entry.current,window.scrollY);
       if(!pop){
         const key=replace?entry.current:crypto.randomUUID();
         window.history[replace?'replaceState':'pushState']({shortlistEntry:key},'',destination.href);
@@ -40,8 +40,8 @@ export function SiteNavigation({children}){
       committed=true;
     },()=>{
       if(!committed)return;
-      window.scrollTo({top:pop?(positions.current.get(entry.current)??0):0,behavior:'instant'});
       focusHeading('[data-route-heading], .workspace:not([hidden]) h1');
+      window.scrollTo({top:pop?(positions.current.get(entry.current)??0):0,behavior:'instant'});
     });
   },[]);
 

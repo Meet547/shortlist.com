@@ -55,4 +55,3 @@ export function Pricing({account:{session}}){
     </section>
   </main>;
 }
-
