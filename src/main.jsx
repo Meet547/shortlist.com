@@ -24,7 +24,7 @@ import {ResumeUploadOutline} from './resume-upload-outline.jsx';
 import {LoadingScreen,WorkspaceOpening} from './loading-screen.jsx';
 import {ErrorBoundary} from './error-boundary.jsx';
 import {SiteLink,SiteNavigation,useSiteNavigation} from './site-navigation.jsx';
-import {useAccount} from './account-auth.js';
+import {billingEnabled,useAccount} from './account-auth.js';
 import './disclosures.css';
 
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -75,25 +75,24 @@ function App(){
   const readingResume=busy&&busyMessage==='Reading your resume';
   const jobDescriptionError=step==='setup'&&error===JOB_DESCRIPTION_REQUIRED;
 
-  const pendingSession=useRef(null);
-  useLayoutEffect(()=>{pendingSession.current=workspace;},[workspace]);
-  const flushSession=useCallback(()=>{
-    if(!pendingSession.current)return;
-    try{
-      sessionStorage.setItem('shortlist-session',JSON.stringify(pendingSession.current));
-      pendingSession.current=null;
-    }catch{
-      setNotice('This tab’s storage is full. Your draft is still open; export it before closing the tab.');
+  useLayoutEffect(()=>{
+    let pending=true;
+    function flush(){
+      if(!pending)return;
+      try{
+        sessionStorage.setItem('shortlist-session',JSON.stringify(workspace));
+        pending=false;
+      }catch{
+        setNotice('This tab’s storage is full. Your draft is still open; export it before closing the tab.');
+      }
     }
-  },[]);
-  useEffect(()=>{
-    window.addEventListener('pagehide',flushSession);
-    return ()=>window.removeEventListener('pagehide',flushSession);
-  },[flushSession]);
-  useEffect(()=>{
-    const timer=setTimeout(flushSession,300);
-    return ()=>clearTimeout(timer);
-  },[workspace,flushSession]);
+    const timer=setTimeout(flush,300);
+    window.addEventListener('pagehide',flush);
+    return ()=>{
+      clearTimeout(timer);
+      window.removeEventListener('pagehide',flush);
+    };
+  },[workspace]);
   useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>setNotice(''),(notice==='Workspace cleared for this tab.'||notice.startsWith('Loaded fictional audit'))?10000:4500);return()=>clearTimeout(timer);},[notice]);
   useEffect(()=>{
     if(!inWorkspace||!result||focusResult.current!==step)return;
@@ -333,7 +332,7 @@ function App(){
                     const open=event.currentTarget.open;
                     setDocumentView(current=>open?'parsed':current==='parsed'?null:current);
                   }}>
-                    <summary {...preloadOnIntent((common?pipeline:extractionInspector).load)}>Parsed text and reading order <ChevronDown size={15}/></summary>
+                    <summary {...preloadOnIntent(()=>Promise.all([extractionInspector.load(),...(common?[pipeline.load()]:[])]))}>Parsed text and reading order <ChevronDown size={15}/></summary>
                     {documentView==='parsed'&&<div className="review-document-body">{common?<LazyView view={pipeline} result={result}/>:<LazyView view={extractionInspector} result={result}/>}</div>}
                   </details>
                   <details className="tool-disclosure" open={documentView==='security'} onToggle={event=>{
@@ -371,7 +370,7 @@ function App(){
           </>}
           {step==='jobs'&&result&&<><PageHeading title="Job matches" description="See up to 25 European jobs that match skills in your resume."/>{!stale&&<LazyView view={jobs} resume={result.security.scoreText}/>}</>}
         </>}
-        {!help&&step==='ats'&&result&&atsChecked&&<LazyView view={saveReview} result={result} stale={stale} session={account.session}/>}
+        {billingEnabled&&!help&&step==='ats'&&result&&atsChecked&&<LazyView view={saveReview} result={result} stale={stale} session={account.session}/>}
         <PrintReport result={result} applicationReviewed={applicationReviewed} stale={stale}/>
       </main>
     </div>

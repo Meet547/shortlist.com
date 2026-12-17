@@ -6,6 +6,7 @@ export const authConfigured=Boolean(url&&key);
 export const billingEnabled=authConfigured&&import.meta.env.VITE_SHORTLIST_BILLING==='true';
 
 let clientPromise;
+const sessionKey=url?`sb-${new URL(url).hostname.split('.')[0]}-auth-token`:null;
 function loadClient(){
   return clientPromise??=import('@supabase/supabase-js').then(({createClient})=>createClient(url,key,{
     auth:{flowType:'pkce',detectSessionInUrl:false}
@@ -16,7 +17,7 @@ export async function getAuth(){return (await loadClient()).auth;}
 
 function hasStoredSession(){
   if(!authConfigured)return false;
-  try{return Boolean(localStorage.getItem(`sb-${new URL(url).hostname.split('.')[0]}-auth-token`));}
+  try{return Boolean(localStorage.getItem(sessionKey));}
   catch{return false;}
 }
 
@@ -48,10 +49,18 @@ export function useAccount(path){
   const [account,setAccount]=useState({ready:false,session:null});
   useEffect(()=>{if(needed)setStarted(true);},[needed]);
   useEffect(()=>{
+    if(!authConfigured||started)return;
+    const onStorage=event=>{if(event.key===sessionKey&&event.newValue)setStarted(true);};
+    window.addEventListener('storage',onStorage);
+    return ()=>window.removeEventListener('storage',onStorage);
+  },[started]);
+  useEffect(()=>{
     if(!started)return;
     let active=true,subscription;
     getAuth().then(auth=>{
-      if(active)({data:{subscription}}=auth.onAuthStateChange((_event,session)=>setAccount({ready:true,session})));
+      if(!active)return;
+      const {data}=auth.onAuthStateChange((_event,session)=>setAccount({ready:true,session}));
+      subscription=data.subscription;
     }).catch(()=>{if(active)setAccount({ready:true,session:null});});
     return ()=>{active=false;subscription?.unsubscribe();};
   },[started]);
