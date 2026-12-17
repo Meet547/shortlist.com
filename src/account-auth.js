@@ -1,16 +1,28 @@
-import {createClient} from '@supabase/supabase-js';
 import {useEffect,useState} from 'react';
 
 const url=import.meta.env.VITE_SUPABASE_URL;
 const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-const client=url&&key?createClient(url,key,{
-  auth:{flowType:'pkce',detectSessionInUrl:false}
-}):null;
-export const auth=client?.auth??null;
-export const billingEnabled=Boolean(client&&import.meta.env.VITE_SHORTLIST_BILLING==='true');
+export const authConfigured=Boolean(url&&key);
+export const billingEnabled=authConfigured&&import.meta.env.VITE_SHORTLIST_BILLING==='true';
+
+let clientPromise;
+function loadClient(){
+  return clientPromise??=import('@supabase/supabase-js').then(({createClient})=>createClient(url,key,{
+    auth:{flowType:'pkce',detectSessionInUrl:false}
+  }));
+}
+
+export async function getAuth(){return (await loadClient()).auth;}
+
+function hasStoredSession(){
+  if(!authConfigured)return false;
+  try{return Boolean(localStorage.getItem(`sb-${new URL(url).hostname.split('.')[0]}-auth-token`));}
+  catch{return false;}
+}
 
 export async function proRequest(action,fields={}){
   if(!billingEnabled)throw new Error('Pro is currently unavailable.');
+  const client=await loadClient();
   const {data,error}=await client.functions.invoke('shortlist-pro',{body:{...fields,action}});
   if(!error)return data;
   const status=error.context?.status;
@@ -29,14 +41,21 @@ export async function openBilling(action){
   window.location.assign(target.href);
 }
 
-export function useAccount(){
-  const [account,setAccount]=useState({ready:!auth,session:null});
+export function useAccount(path){
+  const [storedSession]=useState(hasStoredSession);
+  const needed=authConfigured&&(storedSession||['/login','/signup','/forgot-password','/reset-password','/auth/confirm','/account','/history'].includes(path));
+  const [started,setStarted]=useState(needed);
+  const [account,setAccount]=useState({ready:false,session:null});
+  useEffect(()=>{if(needed)setStarted(true);},[needed]);
   useEffect(()=>{
-    if(!auth)return;
-    const {data:{subscription}}=auth.onAuthStateChange((_event,session)=>setAccount({ready:true,session}));
-    return ()=>subscription.unsubscribe();
-  },[]);
-  return account;
+    if(!started)return;
+    let active=true,subscription;
+    getAuth().then(auth=>{
+      if(active)({data:{subscription}}=auth.onAuthStateChange((_event,session)=>setAccount({ready:true,session})));
+    }).catch(()=>{if(active)setAccount({ready:true,session:null});});
+    return ()=>{active=false;subscription?.unsubscribe();};
+  },[started]);
+  return needed||started?account:{ready:true,session:null};
 }
 
 export function authMessage(error){
@@ -56,7 +75,8 @@ export async function readAccountLink(){
   const token=new URLSearchParams(url.hash.slice(1)).get('token_hash');
   const code=url.searchParams.get('code');
   const isRecovery=url.pathname.replace(/\/$/,'')==='/reset-password';
-  window.history.replaceState(null,'',url.pathname);
+  const auth=await getAuth();
+  window.history.replaceState(window.history.state,'',url.pathname);
 
   if(token){
     return auth.verifyOtp({token_hash:token,type:isRecovery?'recovery':'email'});

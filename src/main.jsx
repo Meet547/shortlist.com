@@ -1,6 +1,6 @@
+import {LazyView,preloadOnIntent} from './lazy-view.jsx';
+import {productScreen,stepScreen,improve,ats,jobs,pipeline,skills,methodology,extractionInspector,securityInspector,saveReview} from './lazy-screens.js';
 import {ReviewTabs} from './review-tabs.jsx';
-import {ImproveFlow} from './improve-flow.jsx';
-import {AtsComparison} from './ats-comparison.jsx';
 import {SiteFooter} from './site-footer.jsx';
 import {useInteractionFeedback} from './interaction-feedback.jsx';
 import {CareerPicker} from './career-picker.jsx';
@@ -13,21 +13,16 @@ import {textExtraction} from './resume-input.js';
 import {useResumeAnalysis} from './use-resume-analysis.js';
 import {STEPS,REVIEW_TABS,JOB_DESCRIPTION_REQUIRED,advanceReview,newWorkspace,restoreWorkspace,isReviewStale,validateReview,changeDomain} from './workflow.js';
 import {Badge,Button,Panel,Notice,TextareaField} from './ui.jsx';
-import {Pipeline,Skills,Methodology} from './detail-views.jsx';
-import {ExtractionInspector,SecurityInspector} from './inspection-views.jsx';
 import {skillEvidence} from './improvement.js';
 import {exportFile,requestDownload} from './exports.js';
 import './styles.css';
 import './workspace.css';
-import {JobView} from './job-view.jsx';
 import {WorkspaceIntro} from './workspace-intro.jsx';
 import {ResumeUploadOutline} from './resume-upload-outline.jsx';
 import {LoadingScreen,WorkspaceOpening} from './loading-screen.jsx';
 import {ErrorBoundary} from './error-boundary.jsx';
 import {SiteLink,SiteNavigation,useSiteNavigation} from './site-navigation.jsx';
-import {ProductPages} from './site-pages.jsx';
 import {useAccount} from './account-auth.js';
-import {SaveReview} from './review-history.jsx';
 import './disclosures.css';
 
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -44,7 +39,7 @@ function draftWithText(draft,text){
 function App(){
   useInteractionFeedback();
   const {path,navigate:navigateSite}=useSiteNavigation();
-  const account=useAccount();
+  const account=useAccount(path);
   const inWorkspace=path==='/';
   const [workspace,setWorkspace]=useState(()=>restoreWorkspace(readSession(),today()));
   const [step,setStep]=useState(()=>workspace.resumeApproved?'ats':workspace.analysisInputs?'review':'setup');
@@ -208,7 +203,7 @@ function App(){
         <SiteLink className="product-account-link" href={account.session?'/account':'/login'}>{account.session?'Account':'Log in'}</SiteLink>
       </nav>
       {inWorkspace&&<div className="header-actions">
-        <Button kind="header-action header-help" data-guide-open={help} onClick={()=>{setHelp(!help);window.scrollTo({top:0,behavior:'instant'});}}>
+        <Button kind="header-action header-help" data-guide-open={help} {...preloadOnIntent(methodology.load)} onClick={()=>{setHelp(!help);window.scrollTo({top:0,behavior:'instant'});}}>
           {help?<ArrowLeft size={15} aria-hidden="true"/>:<HelpCircle size={15} aria-hidden="true"/>}
           {help?'Workspace':'How it works'}
         </Button>
@@ -217,7 +212,7 @@ function App(){
         </Button>
       </div>}
     </div></header>
-    {!inWorkspace&&<ProductPages account={account}/>}
+    {!inWorkspace&&<LazyView key={path} view={productScreen(path)} account={account}/>}
     <div className="workspace" hidden={!inWorkspace}>
       <JourneyNav step={step} help={help} canReview={canReview} reviewComplete={reviewComplete} stale={stale} canCompare={canCompare} canFindJobs={canFindJobs} onNavigate={go}/>
       <main id="main-content">
@@ -232,7 +227,7 @@ function App(){
           <li>Fix issues and approve your resume preview.</li>
           <li>Compare ATS simulations for the original and revised resume.</li>
           <li>Compare your resume with live job listings.</li>
-        </ol><Methodology/><Button onClick={()=>setHelp(false)}><ArrowLeft size={14}/> Back to workspace</Button></>:<>
+        </ol><LazyView view={methodology}/><Button onClick={()=>setHelp(false)}><ArrowLeft size={14}/> Back to workspace</Button></>:<>
           {step==='setup'&&<>
             <WorkspaceIntro onExample={()=>loadExample(true)} busy={busy}/>
             <div className="setup-grid">
@@ -296,45 +291,45 @@ function App(){
                     const open=event.currentTarget.open;
                     setDocumentView(current=>open?'parsed':current==='parsed'?null:current);
                   }}>
-                    <summary>Parsed text and reading order <ChevronDown size={15}/></summary>
-                    {documentView==='parsed'&&<div className="review-document-body">{common?<Pipeline result={result}/>:<ExtractionInspector result={result}/>}</div>}
+                    <summary {...preloadOnIntent((common?pipeline:extractionInspector).load)}>Parsed text and reading order <ChevronDown size={15}/></summary>
+                    {documentView==='parsed'&&<div className="review-document-body">{common?<LazyView view={pipeline} result={result}/>:<LazyView view={extractionInspector} result={result}/>}</div>}
                   </details>
                   <details className="tool-disclosure" open={documentView==='security'} onToggle={event=>{
                     const open=event.currentTarget.open;
                     setDocumentView(current=>open?'security':current==='security'?null:current);
                   }}>
-                    <summary>Document checks <ChevronDown size={15}/></summary>
-                    {documentView==='security'&&<div className="review-document-body"><SecurityInspector result={result} onLoadExample={loadAuditExample}/></div>}
+                    <summary {...preloadOnIntent(securityInspector.load)}>Document checks <ChevronDown size={15}/></summary>
+                    {documentView==='security'&&<div className="review-document-body"><LazyView view={securityInspector} result={result} onLoadExample={loadAuditExample}/></div>}
                   </details>
                 </section>
-              </>:common?<><div className="view-intro"><h2>Which skills have supporting evidence?</h2><p>Open a skill to read the resume lines and dates behind it.</p></div><Skills result={result}/></>:<GeneralSkillEvidence result={result}/>}
+              </>:common?<><div className="view-intro"><h2>Which skills have supporting evidence?</h2><p>Open a skill to read the resume lines and dates behind it.</p></div><LazyView view={skills} result={result}/></>:<GeneralSkillEvidence result={result}/>}
             </ReviewTabs>
             <div className="page-end review-section-actions">
               <Button onClick={()=>reviewTab==='summary'?go('setup'):navigate('summary')}><ArrowLeft size={14}/> {reviewTab==='summary'?'Resume & role':'Back to findings'}</Button>
-              <Button kind="primary" onClick={finishReviewSection}>{reviewAdvance.next?'Mark reviewed & see skill evidence':'Continue to Improve'} <ArrowRight size={14}/></Button>
+              <Button kind="primary" onClick={finishReviewSection} {...preloadOnIntent((reviewAdvance.next?skills:improve).load)}>{reviewAdvance.next?'Mark reviewed & see skill evidence':'Continue to Improve'} <ArrowRight size={14}/></Button>
             </div>
           </div>}
           {step==='improve'&&result&&<>
             <PageHeading id="improve-heading" title="Improve your resume"/>
-            <ImproveFlow result={result} analysisInputs={analysisInputs} draft={draft}
+            <LazyView view={improve} result={result} analysisInputs={analysisInputs} draft={draft}
               canCompare={canCompare} textInput={textInput} onApprove={approveResume}
               onBack={()=>navigate('skills')} onCompare={()=>go('ats')}
               tools={common} onEdit={editText} onNotice={setNotice}/>
           </>}
           {step==='ats'&&result&&canCompare&&<>
             <PageHeading id="ats-heading" title="ATS comparison" description={common?'See how your approved resume performs against the original across eight local simulations.':'Your revised resume is ready. ATS simulations are available for supported career areas.'}/>
-            {baselinePending?<p role="status">Comparing both resume versions…</p>:<AtsComparison result={result} baseline={atsBaseline} checked={atsChecked&&!stale} stale={stale} busy={busy}
+            {baselinePending?<p role="status">Comparing both resume versions…</p>:<LazyView view={ats} result={result} baseline={atsBaseline} checked={atsChecked&&!stale} stale={stale} busy={busy}
               onRun={()=>runReview('ats',false,draft,{atsChecked:true})}
               onConfirmAnswers={()=>runReview('ats',true,draft,{atsChecked:true})}
               applicationReviewed={applicationReviewed} tools={common}/>}
             {baseline?.error&&<Notice kind="error">{baseline.error}</Notice>}
             <ExportActions result={result} text={analysisInputs.text} disabled={stale} applicationReviewed={applicationReviewed}/>
             <div className="page-end"><Button onClick={()=>go('improve')}><ArrowLeft size={14}/> Back to Improve</Button>
-              <Button kind="primary" disabled={!canFindJobs} onClick={()=>go('jobs')}>Continue to Job matches <ArrowRight size={14}/></Button></div>
+              <Button kind="primary" disabled={!canFindJobs} onClick={()=>go('jobs')} {...preloadOnIntent(jobs.load)}>Continue to Job matches <ArrowRight size={14}/></Button></div>
           </>}
-          {step==='jobs'&&result&&<><PageHeading title="Job matches" description="See up to 25 European jobs that match skills in your resume."/>{!stale&&<JobView resume={result.security.scoreText}/>}</>}
+          {step==='jobs'&&result&&<><PageHeading title="Job matches" description="See up to 25 European jobs that match skills in your resume."/>{!stale&&<LazyView view={jobs} resume={result.security.scoreText}/>}</>}
         </>}
-        {!help&&step==='ats'&&result&&atsChecked&&<SaveReview result={result} stale={stale} session={account.session}/>}
+        {!help&&step==='ats'&&result&&atsChecked&&<LazyView view={saveReview} result={result} stale={stale} session={account.session}/>}
         <PrintReport result={result} applicationReviewed={applicationReviewed} stale={stale}/>
       </main>
     </div>
@@ -361,7 +356,7 @@ function JourneyNav({step,help,canReview,reviewComplete,stale,canCompare,canFind
         const complete=[canReview&&!stale,reviewComplete,canCompare,canFindJobs,false][index];
         return <li key={item.id}>
         <Button className="journey-step" aria-current={!help&&current===index?'step':undefined}
-          data-passed={index<current} onClick={()=>onNavigate(item.id)} disabled={!reached}>
+          data-passed={index<current} {...(reached&&stepScreen(item.id)?preloadOnIntent(stepScreen(item.id).load):{})} onClick={()=>onNavigate(item.id)} disabled={!reached}>
           <span className="journey-marker" aria-hidden="true">
             {complete?<Check size={14}/>:item.number}
           </span>

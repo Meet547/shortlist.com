@@ -1,7 +1,8 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {ArrowUpRight,Download,RefreshCw} from 'lucide-react';
-import {rankJobs,prepareJobs,jobWorkbook} from './job-matching.js';
+import {rankJobs,prepareJobs} from './job-matching.js';
 import {Button} from './ui.jsx';
+import {preloadOnIntent} from './lazy-view.jsx';
 import {requestDownload} from './exports.js';
 
 const FEED_CACHE_KEY='shortlist-public-job-feed-v1';
@@ -81,14 +82,14 @@ export function JobView({resume}) {
   const jobs=useMemo(()=>rankJobs(feed?.jobs || [],resume,location,remote),[feed,resume,location,remote]);
   async function download(){
     setExporting(true);setExportError('');
-    try{requestDownload(await jobWorkbook(jobs));}catch{setExportError('Excel export failed. Please try again.');}
+    try{const {jobWorkbook}=await import('./job-workbook.js');requestDownload(jobWorkbook(jobs));}catch{setExportError('Excel export failed. Please try again.');}
     finally{setExporting(false);}
   }
   return <section className="jobs-panel">
     <div className="jobs-tools"><label>Location<input placeholder="All locations" value={location} onChange={e=>setLocation(e.target.value)}/></label>
       <label className="remote-filter"><input type="checkbox" checked={remote} onChange={e=>setRemote(e.target.checked)}/>Remote only</label>
       <Button disabled={loading||limited} onClick={()=>retry(n=>n+1)}><RefreshCw size={14}/> Refresh</Button>
-      <Button kind="primary" disabled={!jobs.length || exporting} onClick={download}><Download size={14}/>{exporting?'Exporting…':'Export Excel'}</Button></div>
+      <Button kind="primary" disabled={!jobs.length || exporting} onClick={download} {...preloadOnIntent(()=>import('./job-workbook.js'))}><Download size={14}/>{exporting?'Exporting…':'Export Excel'}</Button></div>
     {limited?<p role="alert">Arbeitnow is rate limiting requests. Try again after {new Date(retryAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})}.</p>:error&&<p role="alert">{error}</p>}
     {exportError&&<p role="alert">{exportError}</p>}
     <p role="status">{loading?'Reading live listings…':feed?`${jobs.length} matches from ${feed.jobs.length} listings · Retrieved ${new Date(feed.time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}`:''}</p>

@@ -1,3 +1,5 @@
+import {history,productScreen} from './lazy-screens.js';
+import {preloadOnIntent} from './lazy-view.jsx';
 import React,{createContext,useCallback,useContext,useEffect,useRef,useState} from 'react';
 
 const Navigation=createContext(null);
@@ -43,7 +45,8 @@ export function useSiteNavigation(){return useContext(Navigation);}
 
 export function SiteLink({href,component:Component='a',children,onClick,...props}){
   const {navigate}=useSiteNavigation();
-  return <Component href={href} {...props} onClick={event=>{
+  const preload=()=>Promise.all([productScreen(href.split(/[?#]/)[0]).load(),...(href==='/history'?[history.load()]:[])]);
+  return <Component href={href} {...(href==='/'?{}:preloadOnIntent(preload))} {...props} onClick={event=>{
     if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
     event.preventDefault();
     onClick?.(event);

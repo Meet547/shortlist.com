@@ -1,74 +1,22 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {ArrowLeft,ArrowUpRight,Check,Eye,EyeOff,FileCheck2,Layers,LockKeyhole} from 'lucide-react';
+import {ArrowLeft,ArrowUpRight,Eye,EyeOff,LockKeyhole} from 'lucide-react';
 import {ColorRibbons} from './color-ribbons.jsx';
 import {TesselButton} from './components/ui/tessel-button';
-import {auth,authMessage,billingEnabled,openBilling,proRequest,readAccountLink} from './account-auth.js';
+import {authConfigured,getAuth,authMessage,billingEnabled,openBilling,proRequest,readAccountLink} from './account-auth.js';
 import {SiteLink,useSiteNavigation} from './site-navigation.jsx';
-import {ReviewHistory} from './review-history.jsx';
+import {LazyView} from './lazy-view.jsx';
+import {history} from './lazy-screens.js';
 import './site-pages.css';
-
-const features=['PDF and DOCX resume diagnostics','Role-specific feedback and ATS checks','Resume cleanup, job matching, and exports'];
-const questions=[
-  ['Do I need an account?','You can review a resume and export your findings as a guest.'],
-  ['Where is my resume stored?','Your working draft stays in this browser tab. Creating an account does not sync your resume.'],
-  ['Do I need a payment method?','Free requires no payment method. Pro is a monthly subscription billed through Stripe.'],
-  ['Can I cancel Pro?','Yes. Manage or cancel your subscription from Account. If you cancel, you keep access until the end of the paid period.']
-];
 
 export function ProductPages({account}){
   const {path}=useSiteNavigation();
-  if(path==='/pricing')return <Pricing session={account.session}/>;
   if(path==='/account')return <Account account={account}/>;
-  if(path==='/history')return <ReviewHistory key={account.session?.user.id??'guest'} account={account}/>;
+  if(path==='/history')return <LazyView view={history} key={account.session?.user.id??'guest'} account={account}/>;
   if(path==='/auth/confirm'||path==='/reset-password')return <EmailLink key={path} recovery={path==='/reset-password'}/>;
   if(['/login','/signup','/forgot-password'].includes(path))return <AuthForm key={path} account={account} mode={path.slice(1)}/>;
   return <AccountLayout title="Page not found" description="We couldn’t find that Shortlist page.">
     <SiteLink component={TesselButton} href="/">Open workspace</SiteLink>
   </AccountLayout>;
-}
-
-function Pricing({session}){
-  const checkoutCanceled=new URLSearchParams(window.location.search).get('checkout')==='canceled';
-  return <main className="product-page pricing-page">
-    <header className="pricing-intro product-enter">
-      <h1 tabIndex={-1} data-route-heading>Shortlist pricing</h1>
-      <p>Review your resume for free, or track how your results improve with Pro.</p>
-    </header>
-    {checkoutCanceled&&<p className="account-message" role="status">Checkout was canceled. You can start it again anytime.</p>}
-    <section className="plan-frame" aria-label="Compare Free and Pro">
-      <div className="plan-overview product-enter">
-        <FileCheck2 className="plan-icon" size={21} aria-hidden="true"/>
-        <h2 id="free-plan">Free</h2>
-        <p className="plan-price">$0</p>
-        <p className="plan-note">No credit card required</p>
-        <ul className="plan-features">{features.map(feature=><li key={feature}><Check size={17} aria-hidden="true"/>{feature}</li>)}</ul>
-        <SiteLink component={TesselButton} href="/">Open workspace</SiteLink>
-        {!session&&<SiteLink className="secondary-link" href="/signup">Create an account <ArrowUpRight size={15} aria-hidden="true"/></SiteLink>}
-      </div>
-      <div className="plan-overview plan-pro product-enter">
-        <Layers className="plan-icon" size={21} aria-hidden="true"/>
-        <h2>Pro</h2>
-        <p className="plan-price">$9 <small>USD / month</small></p>
-        <p className="plan-note">Billed monthly. Cancel anytime.</p>
-        <ul className="plan-features">
-          <li><Check size={17} aria-hidden="true"/>Everything in Free</li>
-          <li><Check size={17} aria-hidden="true"/>Saved review history</li>
-          <li><Check size={17} aria-hidden="true"/>Side-by-side review comparisons</li>
-        </ul>
-        {!billingEnabled?<><TesselButton disabled>Upgrade to Pro</TesselButton><p className="plan-availability">Checkout is currently unavailable.</p></>:
-          session?<SiteLink component={TesselButton} href="/account">View upgrade options</SiteLink>:
-          <><SiteLink component={TesselButton} href="/signup">Get started with Pro</SiteLink>
-            <SiteLink className="secondary-link" href="/login">Already have an account? Log in <ArrowUpRight size={15} aria-hidden="true"/></SiteLink></>}
-      </div>
-    </section>
-    <section className="pricing-faq product-enter" aria-labelledby="pricing-faq">
-      <h2 id="pricing-faq">Common questions</h2>
-      {questions.map(([question,answer])=><details key={question}>
-        <summary>{question}<span className="faq-toggle" aria-hidden="true"/></summary>
-        <p>{answer}</p>
-      </details>)}
-    </section>
-  </main>;
 }
 
 function AccountLayout({title,description,children}){
@@ -123,7 +71,7 @@ function AuthForm({account,mode}){
 
   async function submit(event){
     event.preventDefault();
-    if(!auth||inFlight.current)return;
+    if(!authConfigured||inFlight.current)return;
     inFlight.current=true;
     setSubmission({pending:true,error:'',success:''});
     const fields=new FormData(event.currentTarget);
@@ -131,20 +79,20 @@ function AuthForm({account,mode}){
     const password=String(fields.get('password')??'');
     try{
       if(recovery){
-        const {error}=await auth.updateUser({password});
+        const {error}=await (await getAuth()).updateUser({password});
         if(error)throw error;
         if(active.current)navigate('/account',{replace:true});
         return;
       }
       if(forgot){
-        const {error}=await auth.resetPasswordForEmail(email,{redirectTo:`${window.location.origin}/reset-password`});
+        const {error}=await (await getAuth()).resetPasswordForEmail(email,{redirectTo:`${window.location.origin}/reset-password`});
         if(error)throw error;
         if(active.current)setSubmission({pending:false,error:'',success:'If there’s an account with that email, a reset link is on its way.'});
         return;
       }
       const {data,error}=signup
-        ?await auth.signUp({email,password,options:{emailRedirectTo:callback}})
-        :await auth.signInWithPassword({email,password});
+        ?await (await getAuth()).signUp({email,password,options:{emailRedirectTo:callback}})
+        :await (await getAuth()).signInWithPassword({email,password});
       if(error&&!(signup&&error.code==='user_already_exists'))throw error;
       if(!active.current)return;
       if(data?.session)navigate('/account',{replace:true});
@@ -164,7 +112,7 @@ function AuthForm({account,mode}){
     resendPending.current=true;
     setResendMessage('Sending…');
     try{
-      const {error}=await auth.resend({type:'signup',email:confirmationEmail,options:{emailRedirectTo:callback}});
+      const {error}=await (await getAuth()).resend({type:'signup',email:confirmationEmail,options:{emailRedirectTo:callback}});
       if(error)throw error;
       setResendMessage('If the account still needs confirmation, another link is on its way.');
     }catch(error){
@@ -175,13 +123,13 @@ function AuthForm({account,mode}){
   }
 
   return <AccountLayout title={title} description={description}>
-    {!auth&&<p className="account-message" role="status">Accounts are currently unavailable. You can use the workspace as a guest.</p>}
+    {!authConfigured&&<p className="account-message" role="status">Accounts are currently unavailable. You can use the workspace as a guest.</p>}
     {submission.success?<><p className="account-message" role="status">{submission.success}</p>
       {confirmationEmail&&<><TesselButton disabled={resendMessage==='Sending…'} onClick={resend}>Resend confirmation</TesselButton>
         {resendMessage&&<p className="account-switch" role="status">{resendMessage}</p>}</>}
     </>:
       <form className="account-form" onSubmit={submit}>
-        <fieldset disabled={!auth||submission.pending||account?.ready===false}>
+        <fieldset disabled={!authConfigured||submission.pending||account?.ready===false}>
           {!recovery&&<label>Email address<input name="email" type="email" autoComplete="email" required maxLength={254}/></label>}
           {!forgot&&<div className="password-control"><label htmlFor="account-password">Password</label>
             <span className="password-field">
@@ -208,7 +156,7 @@ function EmailLink({recovery}){
   const [state,setState]=useState('pending');
   useEffect(()=>{
     let active=true;
-    if(!auth){setState('invalid');return;}
+    if(!authConfigured){setState('invalid');return;}
     readAccountLink().then(({data,error})=>{
       if(!active)return;
       if(error||!data?.session){setState('invalid');return;}
@@ -235,7 +183,7 @@ function Account({account}){
   async function signOut(){
     setPending(true);
     try{
-      const {error}=await auth.signOut({scope:'local'});
+      const {error}=await (await getAuth()).signOut({scope:'local'});
       if(error)throw error;
       navigate('/login',{replace:true});
     }catch(error){
