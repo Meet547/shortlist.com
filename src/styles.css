@@ -684,3 +684,7 @@ cite { display: block; margin-top: 9px; font-size: 10px; font-style: normal; }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:0s!important;transition-duration:0s!important;scroll-behavior:auto!important}
 }
+
+:is([data-motion-hidden],[data-motion-offscreen]) :is(.ribbon i,.loading-content .ribbon,.loading-screen-overlay .loading-track span,.resume-upload-outline[data-reading=true] path,.spin,.revision-spinner){
+  animation-play-state:paused
+}

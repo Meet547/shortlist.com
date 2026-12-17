@@ -1,4 +1,4 @@
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useDeferredValue,useEffect,useMemo,useState} from 'react';
 import {ArrowUpRight,Download,RefreshCw} from 'lucide-react';
 import {rankJobs,prepareJobs} from './job-matching.js';
 import {Button} from './ui.jsx';
@@ -79,10 +79,13 @@ export function JobView({resume}) {
       .finally(()=>{clearTimeout(timeout);if(active)setLoading(false);});
     return ()=>{active=false;controller.abort();clearTimeout(timeout);};
   },[attempt]);
-  const jobs=useMemo(()=>rankJobs(feed?.jobs || [],resume,location,remote),[feed,resume,location,remote]);
+  const deferredLocation=useDeferredValue(location);
+  const jobs=useMemo(()=>rankJobs(feed?.jobs || [],resume,deferredLocation,remote),[feed,resume,deferredLocation,remote]);
   async function download(){
+    const latestJobs=location===deferredLocation?jobs:rankJobs(feed?.jobs || [],resume,location,remote);
+    if(!latestJobs.length)return;
     setExporting(true);setExportError('');
-    try{const {jobWorkbook}=await import('./job-workbook.js');requestDownload(jobWorkbook(jobs));}catch{setExportError('Excel export failed. Please try again.');}
+    try{const {jobWorkbook}=await import('./job-workbook.js');requestDownload(jobWorkbook(latestJobs));}catch{setExportError('Excel export failed. Please try again.');}
     finally{setExporting(false);}
   }
   return <section className="jobs-panel">

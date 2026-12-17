@@ -18,6 +18,6 @@ export function transitionView(update,afterUpdate){
 export function focusHeading(selector){
   const heading=document.querySelector(selector);
   if(!heading)return;
-  heading.tabIndex=-1;
+  if(heading.matches('h1,h2,h3,h4,h5,h6'))heading.tabIndex=-1;
   heading.focus({preventScroll:true});
 }

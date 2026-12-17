@@ -1,3 +1,4 @@
+import {usePauseHiddenMotion} from './looping-motion.js';
 import {focusHeading,reducedMotion,transitionView} from './view-transition.js';
 import {LazyView,preloadOnIntent} from './lazy-view.jsx';
 import {productScreen,stepScreen,improve,ats,jobs,pipeline,skills,methodology,extractionInspector,securityInspector,saveReview} from './lazy-screens.js';
@@ -39,6 +40,7 @@ function draftWithText(draft,text){
 
 function App(){
   useInteractionFeedback();
+  usePauseHiddenMotion();
   const {path,navigate:navigateSite}=useSiteNavigation();
   const account=useAccount(path);
   const inWorkspace=path==='/';
@@ -76,13 +78,13 @@ function App(){
   const pendingSession=useRef(null);
   useLayoutEffect(()=>{pendingSession.current=workspace;},[workspace]);
   const flushSession=useCallback(()=>{
-      if(!pendingSession.current)return;
-      try{
-        sessionStorage.setItem('shortlist-session',JSON.stringify(pendingSession.current));
-        pendingSession.current=null;
-      }catch{
-        setNotice('This tab’s storage is full. Your draft is still open; export it before closing the tab.');
-      }
+    if(!pendingSession.current)return;
+    try{
+      sessionStorage.setItem('shortlist-session',JSON.stringify(pendingSession.current));
+      pendingSession.current=null;
+    }catch{
+      setNotice('This tab’s storage is full. Your draft is still open; export it before closing the tab.');
+    }
   },[]);
   useEffect(()=>{
     window.addEventListener('pagehide',flushSession);
@@ -127,7 +129,6 @@ function App(){
     if(next==='improve'&&!reviewComplete)return;
     if(next==='ats'&&!canCompare)return;
     if(next==='jobs'&&!canFindJobs)return;
-    if(next===step&&!help)return;
     void moveStep(()=>{setStep(next);setHelp(false);setError('');},stepScreen(next));
   }
   function navigate(destination){

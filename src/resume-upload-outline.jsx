@@ -1,3 +1,4 @@
+import {useLoopingMotion} from './looping-motion.js';
 import React,{useLayoutEffect,useState} from 'react';
 
 // Adapted from VantaUI File Upload's Outline. Both paths start at the
@@ -5,6 +6,7 @@ import React,{useLayoutEffect,useState} from 'react';
 // https://www.vantaui.com/explore/core/core-file-upload
 export function ResumeUploadOutline({target,reading}){
   const [box,setBox]=useState(null);
+  useLoopingMotion(target);
 
   useLayoutEffect(()=>{
     const node=target.current;

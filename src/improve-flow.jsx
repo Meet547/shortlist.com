@@ -1,3 +1,4 @@
+import {useLoopingMotion} from './looping-motion.js';
 import {transitionView} from './view-transition.js';
 import React,{useDeferredValue,useEffect,useMemo,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,Check,ChevronDown,LoaderCircle,Pencil,Sparkles} from 'lucide-react';
@@ -20,6 +21,7 @@ export function ImproveFlow({result,analysisInputs,draft,canCompare,textInput,on
   const [pending,setPending]=useState(false);
   const request=useRef(null);
   const heading=useRef(null);
+  const motion=useLoopingMotion();
   useEffect(()=>()=>request.current?.abort(),[]);
 
   const updated=useResumeAnalysis(draft.text===analysisInputs.text?null:draft);
@@ -84,7 +86,7 @@ export function ImproveFlow({result,analysisInputs,draft,canCompare,textInput,on
     onApprove(preview.text);
   }
 
-  return <div className="improve-flow">
+  return <div className="improve-flow" ref={motion}>
     <ol className="improve-progress" aria-label="Improvement steps">
       {stages.map(([id,label],index)=><li key={id} aria-current={id===stage?'step':undefined} data-done={index<active}>
         <span aria-hidden="true">{index<active?<Check size={13}/>:index+1}</span>{label}
