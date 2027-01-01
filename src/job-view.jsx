@@ -1,106 +1,92 @@
 import React,{useDeferredValue,useEffect,useMemo,useState} from 'react';
 import {ArrowUpRight,Download,RefreshCw} from 'lucide-react';
 import {rankJobs,prepareJobs} from './job-matching.js';
+import {jobCareer} from './job-careers.js';
 import {Button} from './ui.jsx';
+import {Progress} from './components/core/progress.jsx';
 import {preloadOnIntent} from './lazy-view.jsx';
 import {requestDownload} from './exports.js';
 
-const FEED_CACHE_KEY='shortlist-public-job-feed-v1';
+const FEED_CACHE_KEY='shortlist-india-job-feed-v2-';
 const FRESH_FOR=15*60*1000;
-let feedCache, rateLimitUntil=0;
+const feedCache=new Map();
 
-function readCache(){
+function readCache(area){
+  if(feedCache.has(area))return feedCache.get(area);
   try{
-    const stored=JSON.parse(localStorage.getItem(FEED_CACHE_KEY));
-    if(!feedCache&&Array.isArray(stored?.feed?.jobs)&&Number.isFinite(stored.feed.time))feedCache=stored.feed;
-    if(Number.isFinite(stored?.rateLimitUntil))rateLimitUntil=Math.max(rateLimitUntil,stored.rateLimitUntil);
+    const stored=JSON.parse(localStorage.getItem(FEED_CACHE_KEY+area));
+    if(Array.isArray(stored?.jobs)&&Number.isFinite(stored.time)){
+      feedCache.set(area,stored);return stored;
+    }
   }catch{}
-  return feedCache;
+  return null;
 }
-
-function saveCache(){
-  try{localStorage.setItem(FEED_CACHE_KEY,JSON.stringify({feed:feedCache,rateLimitUntil}));}catch{}
+function saveCache(area,feed){
+  feedCache.set(area,feed);
+  try{localStorage.setItem(FEED_CACHE_KEY+area,JSON.stringify(feed));}catch{}
 }
+const dateLabel=seconds=>new Date(seconds*1000).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
 
-function rateLimitDelay(header,now){
-  const value=header?.trim();
-  const delay=/^\d+$/.test(value??'')?Number(value)*1000:Date.parse(value??'')-now;
-  return Math.max(1000,Number.isFinite(delay)&&delay>=0?delay:60000);
-}
-
-export function JobView({resume}) {
-  const [feed,setFeed]=useState(readCache),[attempt,retry]=useState(0),[error,setError]=useState('');
-  const [retryAt,setRetryAt]=useState(()=>Math.max(0,rateLimitUntil));
+export function JobView({resume,area='general',targetTitle=''}) {
+  const career=jobCareer(area);
+  const [feed,setFeed]=useState(()=>readCache(career)),[attempt,retry]=useState(0),[error,setError]=useState('');
   const [loading,setLoading]=useState(false),[exporting,setExporting]=useState(false),[exportError,setExportError]=useState('');
-  const [location,setLocation]=useState(''),[remote,setRemote]=useState(false);
-  const limited=retryAt>Date.now();
+  const [location,setLocation]=useState(''),[remote,setRemote]=useState(false),[entryOnly,setEntryOnly]=useState(()=>/\b(?:intern(?:ship)?|fresher|graduate|junior|trainee|entry.level)\b/i.test(targetTitle)||/\b(?:undergraduate|current student)\b/i.test(resume));
   useEffect(()=>{
-    if(!retryAt)return;
-    const timer=setTimeout(()=>setRetryAt(0),Math.min(2147483647,Math.max(0,retryAt-Date.now())));
-    return ()=>clearTimeout(timer);
-  },[retryAt]);
-  useEffect(()=>{
-    readCache();
-    if(rateLimitUntil>Date.now()){setRetryAt(rateLimitUntil);return;}
-    if (!attempt && feedCache && Date.now()-feedCache.time<FRESH_FOR) return;
+    const cached=readCache(career);
+    setFeed(cached);setError('');
+    if(!attempt&&cached&&Date.now()-cached.time<FRESH_FOR)return;
     const controller=new AbortController();
     let active=true;
-    const timeout=setTimeout(()=>controller.abort(),25000);
-    setLoading(true);setError('');
+    const timeout=setTimeout(()=>controller.abort(),30000);
+    setLoading(true);
     (async()=>{
-      const endpoint='https://www.arbeitnow.com/api/job-board-api';
-      const rows=[];
-      let partial=false;
-      for(let page=1;page<=3;page++){
-        try{
-          const response=await fetch(page===1?endpoint:endpoint+'?page='+page,{signal:controller.signal,referrerPolicy:'no-referrer'});
-          if(response.status===429){
-            const now=Date.now();
-            rateLimitUntil=now+rateLimitDelay(response.headers.get('retry-after'),now);
-            saveCache();setRetryAt(rateLimitUntil);
-          }
-          if(!response.ok) throw new Error();
-          const {data,links}=await response.json();
-          if(!Array.isArray(data)) throw new Error();
-          rows.push(...data);
-          if(!data.length || !links?.next) break;
-        }catch(error){
-          if(!active || !rows.length) throw error;
-          partial=true;
-          break;
-        }
-      }
-      if(!active) return;
-      const next={jobs:prepareJobs(rows),time:Date.now(),partial};
-      if(!partial||!feedCache||feedCache.partial)feedCache=next;
-      saveCache();setFeed(feedCache);
-      if(partial&&feedCache!==next)setError('Some pages couldn’t refresh. Showing cached listings.');
-    })().catch(()=>{if(active)setError('Couldn’t load jobs. Try refreshing.');})
+      const response=await fetch('/api/jobs?area='+encodeURIComponent(career),{signal:controller.signal,cache:'no-store',referrerPolicy:'no-referrer'});
+      if(!response.ok)throw new Error('Job sources unavailable');
+      const data=await response.json();
+      if(!Array.isArray(data.rows))throw new Error('Invalid job feed');
+      if(!active)return;
+      const next={jobs:prepareJobs(data.rows),time:Number(data.updatedAt)||Date.now(),partial:Boolean(data.partial)};
+      if(next.jobs.length||!cached||!next.partial){saveCache(career,next);setFeed(next);}
+      else setError('Some job sources could not refresh. Showing previously retrieved listings.');
+    })().catch(()=>{if(active)setError('Couldn’t refresh India job listings. Please try again.');})
       .finally(()=>{clearTimeout(timeout);if(active)setLoading(false);});
     return ()=>{active=false;controller.abort();clearTimeout(timeout);};
-  },[attempt]);
+  },[attempt,career]);
+
   const deferredLocation=useDeferredValue(location);
-  const jobs=useMemo(()=>rankJobs(feed?.jobs || [],resume,deferredLocation,remote),[feed,resume,deferredLocation,remote]);
+  const filters=useMemo(()=>({area:career,targetTitle,entryOnly}),[career,targetTitle,entryOnly]);
+  const jobs=useMemo(()=>rankJobs(feed?.jobs||[],resume,deferredLocation,remote,filters),[feed,resume,deferredLocation,remote,filters]);
   async function download(){
-    const latestJobs=location===deferredLocation?jobs:rankJobs(feed?.jobs || [],resume,location,remote);
+    const latestJobs=location===deferredLocation?jobs:rankJobs(feed?.jobs||[],resume,location,remote,filters);
     if(!latestJobs.length)return;
     setExporting(true);setExportError('');
     try{const {jobWorkbook}=await import('./job-workbook.js');requestDownload(jobWorkbook(latestJobs));}catch{setExportError('Excel export failed. Please try again.');}
     finally{setExporting(false);}
   }
+
   return <section className="jobs-panel">
-    <div className="jobs-tools"><label>Location<input placeholder="All locations" value={location} onChange={e=>setLocation(e.target.value)}/></label>
+    {loading&&<div className="jobs-loading" role="status" aria-live="polite">
+      <div className="jobs-loading-heading"><span className="jobs-loading-pulse" aria-hidden="true"/>Finding similar jobs and checking the match…</div>
+      <Progress value={null} aria-label="Searching job sources and matching listings" className="jobs-loading-progress"/>
+    </div>}
+    <div className="jobs-tools"><label>Indian location<input placeholder="All India locations" value={location} onChange={e=>setLocation(e.target.value)}/></label>
       <label className="remote-filter"><input type="checkbox" checked={remote} onChange={e=>setRemote(e.target.checked)}/>Remote only</label>
-      <Button disabled={loading||limited} onClick={()=>retry(n=>n+1)}><RefreshCw size={14}/> Refresh</Button>
-      <Button kind="primary" disabled={!jobs.length || exporting} onClick={download} {...preloadOnIntent(()=>import('./job-workbook.js'))}><Download size={14}/>{exporting?'Exporting…':'Export Excel'}</Button></div>
-    {limited?<p role="alert">Arbeitnow is rate limiting requests. Try again after {new Date(retryAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})}.</p>:error&&<p role="alert">{error}</p>}
+      <label className="remote-filter"><input type="checkbox" checked={entryOnly} onChange={e=>setEntryOnly(e.target.checked)}/>Entry level &amp; internships</label>
+      <Button disabled={loading} onClick={()=>retry(n=>n+1)}><RefreshCw size={14}/> Refresh</Button>
+      <Button kind="primary" disabled={!jobs.length||exporting} onClick={download} {...preloadOnIntent(()=>import('./job-workbook.js'))}><Download size={14}/>{exporting?'Exporting…':'Export Excel'}</Button></div>
+    {error&&<p role="alert">{error}</p>}
     {exportError&&<p role="alert">{exportError}</p>}
-    <p role="status">{loading?'Reading live listings…':feed?`${jobs.length} matches from ${feed.jobs.length} listings · Retrieved ${new Date(feed.time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}`:''}</p>
-    {feed?.partial&&<p>Some listings couldn’t load.</p>}
-    {feed&&<p className="job-method">Ranking uses the number and share of listed skills that match your resume.</p>}
-    <p className="job-method">Listings provided by <a href="https://www.arbeitnow.com/" target="_blank" rel="noreferrer">Arbeitnow</a>.</p>
-    {feed&&!jobs.length&&<p>No jobs match your skills and filters.</p>}
-    {jobs.map((job,i)=><article className="job-row" key={job.url}><span className="job-rank">{String(i+1).padStart(2,'0')}</span><div><h2><a href={job.url} target="_blank" rel="noreferrer">{job.title} <ArrowUpRight size={16}/></a></h2><p>{job.company} · {job.location}{job.remote?' · Remote':''}</p>
+    <p role="status">{loading?'Checking current India job sources…':feed?`${jobs.length} matches from ${feed.jobs.length} India-eligible listings · Retrieved ${new Date(feed.time).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}`:''}</p>
+    {feed?.partial&&<p>Some job sources couldn’t refresh. Available listings are shown.</p>}
+    {feed&&<p className="job-method">Mini ATS is an estimate from recognized skills (60 points), role title (25), and experience level (15). It is not an employer ATS result; check each listing for requirements we cannot score.</p>}
+    <p className="job-method">Sources: employer career sites via <a href="https://www.greenhouse.com/" target="_blank" rel="noreferrer">Greenhouse</a> and <a href="https://www.lever.co/" target="_blank" rel="noreferrer">Lever</a>, <a href="https://www.youth4work.com/" target="_blank" rel="noreferrer">Youth4work</a> and <a href="https://himalayas.app/" target="_blank" rel="noreferrer">Himalayas</a>.</p>
+    {feed&&!jobs.length&&!loading&&<p>No relevant India listings match the current skills and filters.</p>}
+    {jobs.map((job,i)=><article className="job-row" key={job.url}><span className="job-rank">{String(i+1).padStart(2,'0')}</span><div className="job-row-content"><h2><a href={job.url} target="_blank" rel="noreferrer">{job.title} <ArrowUpRight size={16}/></a></h2><p>{job.company} · {job.location}{job.remote&&!job.location.toLowerCase().includes('remote')?' · Remote':''}</p>
+      <p className="job-listing-meta">{[job.type,job.experience,job.salary,job.posted?`Posted ${dateLabel(job.posted)}`:job.updated?`Updated ${dateLabel(job.updated)}`:null,job.source].filter(Boolean).join(' · ')}</p>
+      <div className="job-mini-ats"><div className="job-mini-ats-heading"><span>Mini ATS estimate</span><strong>{job.miniAts.score}/100</strong></div>
+        <Progress value={job.miniAts.score} aria-label={`${job.title} mini ATS estimate`} className="job-mini-ats-progress"/>
+        <p>Skills {job.miniAts.breakdown.skills}/60 · Role {job.miniAts.breakdown.role}/25 · Level {job.miniAts.breakdown.level}/15{job.miniAts.limitedEvidence?' · Limited listing detail':''}</p></div>
       <strong>{job.matched.length}/{job.skills.length} recognized skills match</strong><p>{job.matched.join(' · ')}</p>
       {job.missing.length>0&&<p>Other listed skills · {job.missing.join(', ')}</p>}</div></article>)}
   </section>;

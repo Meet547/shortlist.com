@@ -28,11 +28,18 @@ export function improvementGroups(result){
   }).filter(group=>group.items.length).sort((a,b)=>b.points-a.points);
 }
 
-export function rewriteBrief(result){
+export function rewriteBrief(result,jobDescription=''){
   const {anchored,unanchored,missing}=skillEvidence(result);
   return {
     target:omitDiagnosticContacts(result.jdInfo?.title?.slice(0,160)||result.customDomain||''),
+    jobDescription:omitDiagnosticContacts(jobDescription.slice(0,10000)),
     supportedSkills:result.mode==='general'?[]:anchored.slice(0,30),
+    datedExperience:result.mode==='general'?[]:result.blocks.filter(block=>block.DateValid).slice(0,12).map(block=>({
+      header:omitDiagnosticContacts(block.Header.slice(0,220)),
+      bullets:block.BulletPoints.slice(0,5).map(line=>omitDiagnosticContacts(line.slice(0,260)))
+    })),
+    roleCriteria:result.mode==='general'?[]:result.criteria.map(criterion=>({criterion:omitDiagnosticContacts(criterion.criterion),status:criterion.status})),
+    headlineSkills:result.mode==='general'?[]:result.topTokens.filter(skill=>result.skills.some(item=>item.TaxonomyID===skill.id)).map(skill=>skill.name),
     skillsWithoutDatedEvidence:unanchored.slice(0,30),
     missingRoleTerms:missing.slice(0,30).map(omitDiagnosticContacts),
     confirmedAliases:(result.dualAudit??[]).filter(term=>term.hasAcronym!==term.hasFull).map(term=>`${term.full} (${term.acronym})`).slice(0,20),

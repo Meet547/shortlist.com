@@ -1,6 +1,6 @@
 # Deployment
 
-The core review and manual editor run from static assets. The optional AI rewrite uses a Cloudflare Pages Function with a Workers AI binding.
+The core review and manual editor run from static assets. The optional AI rewrite uses a shared server-side handler exposed by both Cloudflare Workers and Pages Functions, with a Workers AI binding.
 
 ## Build and preview
 
@@ -16,7 +16,7 @@ Publish the generated `dist/` directory using your host's normal static-site flo
 
 ## Cloudflare Workers
 
-The Cloudflare Vite plugin and `cloudflare.config.ts` package this static app as a Workers static-assets deployment. Sign in with `npx cf auth login`, then run `npm run deploy` from the project root. The deployment prints its `workers.dev` URL. Check that URL over HTTPS, including `/samples/anchored-aero.pdf` and the emitted PDF.js worker asset, before announcing it as live. A new account subdomain may need time for its TLS certificate to activate.
+The Cloudflare Vite plugin and `cloudflare.config.ts` package the app as a Workers deployment with static assets and a server-side AI rewrite endpoint. Sign in with `npx cf auth login`, then run `npm run deploy` from the project root. The deployment prints its `workers.dev` URL. Check that URL over HTTPS, including `/samples/anchored-aero.pdf` and the emitted PDF.js worker asset, before announcing it as live. A new account subdomain may need time for its TLS certificate to activate.
 
 To use a custom domain, first add the domain to the Cloudflare account and confirm control of its DNS. Changing existing DNS records or nameservers can replace an existing website, so inspect its current routing before connecting it to this Worker.
 
@@ -52,7 +52,13 @@ The GitHub Actions workflow in `.github/workflows/deploy-pages.yml` runs tests, 
 
 ### AI rewrites
 
-In the Pages project settings, add a [Workers AI binding](https://developers.cloudflare.com/pages/functions/bindings/#workers-ai) named `AI` to the environments that should offer rewrites. Run the existing deployment command from the repository root so it includes `functions/api/rewrite-resume.js`. For local inference, build first, then run `npx wrangler pages dev .cloudflare/output/v1/workers/default/assets --ai AI`. Inference from local Pages dev uses the connected Cloudflare account.
+For local development, sign in with `npx cf auth login` if needed, then run `npm run dev`. For a production-build preview, run `npm run build` followed by `npm run preview`. The AI binding in `cloudflare.config.ts` uses Mistral Small 3.1 24B when an AI revision is requested.
+
+To use Groq, set the server-side `GROQ_API_KEY` secret. In local development, put it in the ignored `.dev.vars` file. In production, add it as a secret in the Worker or Pages environment. The default model is `openai/gpt-oss-20b`; set `GROQ_MODEL` to override it. The endpoint uses Groq's strict JSON schema output, normalizes resume punctuation for parsing, and validates factual numbers, contact placeholders, candidate name, role/project headers, and achievement/certification statements before accepting a draft. A source-backed draft is returned with an explicit label when no model revision passes validation.
+
+To try Ollama Cloud, set the server-side `OLLAMA_API_KEY` secret. Its default model is `gpt-oss:20b`; set `OLLAMA_MODEL` to override it. The endpoint tries Groq first when configured, then Ollama Cloud, then the Cloudflare AI binding. Keep API keys out of any `VITE_` variable, browser code, or repository commit. Ollama usage requires available account credits.
+
+In the Pages project settings, add a [Workers AI binding](https://developers.cloudflare.com/pages/functions/bindings/#workers-ai) named `AI` to the environments that should offer rewrites. Run the existing deployment command from the repository root so it includes `functions/api/rewrite-resume.js`. To test the Pages Functions integration specifically, build first, then run `npx wrangler pages dev .cloudflare/output/v1/workers/default/assets --ai AI`. Local inference uses the connected Cloudflare account.
 
 Static-only deployments and Pages environments without the binding still support manual improvement. The endpoint receives the masked resume text, a brief summary of findings, and optional verified details. It returns a full revised draft for review in the browser.
 

@@ -14,13 +14,14 @@ import {PRESETS} from './data.js';
 import {parseFile} from './resume-tasks.js';
 import {textExtraction} from './resume-input.js';
 import {useResumeAnalysis} from './use-resume-analysis.js';
-import {STEPS,REVIEW_TABS,JOB_DESCRIPTION_REQUIRED,advanceReview,newWorkspace,restoreWorkspace,isReviewStale,validateReview,changeDomain} from './workflow.js';
+import {STEPS,REVIEW_TABS,SCORING_VERSION,JOB_DESCRIPTION_REQUIRED,advanceReview,newWorkspace,restoreWorkspace,isReviewStale,validateReview,changeDomain} from './workflow.js';
 import {Badge,Button,Panel,Notice,TextareaField} from './ui.jsx';
 import {skillEvidence} from './improvement.js';
 import {exportFile,requestDownload} from './exports.js';
 import './styles.css';
 import './workspace.css';
 import {WorkspaceIntro} from './workspace-intro.jsx';
+import {ScoreDonut} from './score-donut.jsx';
 import {ResumeUploadOutline} from './resume-upload-outline.jsx';
 import {LoadingScreen,WorkspaceOpening} from './loading-screen.jsx';
 import {ErrorBoundary} from './error-boundary.jsx';
@@ -56,12 +57,12 @@ function App(){
   const [uploadCompletion,setUploadCompletion]=useState(0),[draggingResume,setDraggingResume]=useState(false);
   const uploadRef=useRef(null),uploadButtonRef=useRef(null),operationRef=useRef(0);
   const focusResult=useRef(null),stepNavigation=useRef(0),pointerFrame=useRef(0);
-  const {draft,analysisInputs,company,isExample,applicationReviewed,reviewedSections,resumeApproved,atsChecked,atsBaselineText}=workspace;
+  const {draft,analysisInputs,company,isExample,applicationReviewed,reviewedSections,resumeApproved,atsChecked,atsBaselineText,atsBaselineScore,atsBaselineScoreVersion}=workspace;
   const {text,jd,domain,customDomain,extraction,application,asOf,criteria}=draft;
   const review=useResumeAnalysis(analysisInputs);
   const result=review?.result;
-  const baselineInput=useMemo(()=>step==='ats'&&result?.jdInfo&&atsBaselineText!==null
-    ?{...analysisInputs,text:atsBaselineText,extraction:textExtraction()} : null,[step,result,analysisInputs,atsBaselineText]);
+  const baselineInput=useMemo(()=>step==='ats'&&analysisInputs&&PRESETS[analysisInputs.domain]&&atsBaselineText!==null
+    ?{...analysisInputs,text:atsBaselineText,extraction:textExtraction()} : null,[step,analysisInputs,atsBaselineText]);
   const baseline=useResumeAnalysis(baselineInput);
   const atsBaseline=baseline?.result;
   const baselinePending=Boolean(baselineInput&&!baseline);
@@ -156,7 +157,7 @@ function App(){
     const newReview=destination==='setup'&&stale;
     const update=()=>{
       setWorkspace(w=>({...w,draft:nextDraft,analysisInputs:nextDraft,applicationReviewed:confirmAnswers||w.applicationReviewed,
-        ...(newReview?{reviewedSections:[],resumeApproved:false,atsChecked:false,atsBaselineText:null}:progress)}));
+        ...(newReview?{reviewedSections:[],resumeApproved:false,atsChecked:false,atsBaselineText:null,atsBaselineScore:null,atsBaselineScoreVersion:null}:progress)}));
       setError('');
       setStep(destination==='setup'?'review':destination);setHelp(false);
       if(destination==='setup'){setReviewTab('summary');setDocumentView(null);}
@@ -170,7 +171,9 @@ function App(){
     const {sections,next}=reviewAdvance;
     void moveStep(()=>{
       setWorkspace(w=>({...w,reviewedSections:sections,
-        atsBaselineText:!next&&!w.resumeApproved?w.atsBaselineText??result.security.scoreText:w.atsBaselineText}));
+        atsBaselineText:!next&&!w.resumeApproved?w.atsBaselineText??result.security.scoreText:w.atsBaselineText,
+        atsBaselineScore:!next&&!w.resumeApproved?w.atsBaselineScore??result.total:w.atsBaselineScore,
+        atsBaselineScoreVersion:!next&&!w.resumeApproved?SCORING_VERSION:w.atsBaselineScoreVersion}));
       if(next)setReviewTab(next);
       else setStep('improve');
       setError('');
@@ -180,7 +183,7 @@ function App(){
     const nextDraft=draftWithText(draft,value);
     void moveStep(()=>{
       const approved=runReview('ats',false,nextDraft,{
-        resumeApproved:true,atsChecked:true,atsBaselineText:atsBaselineText??result.security.scoreText
+        resumeApproved:true,atsChecked:true,atsBaselineText:atsBaselineText??result.security.scoreText,atsBaselineScore:atsBaselineText===null?result.total:atsBaselineScoreVersion===SCORING_VERSION?atsBaselineScore:null,atsBaselineScoreVersion:SCORING_VERSION
       });
       if(approved){
         focusResult.current='ats';
@@ -211,7 +214,7 @@ function App(){
       const parsed=await parseFile(new File([await response.blob()],`${strong?'structured':'two-column'}-example.pdf`,{type:'application/pdf'}));
       if(operation!==operationRef.current)return;
       const exampleInputs={...draft,text:parsed.text,extraction:parsed.extraction,domain:sampleDomain,jd:PRESETS[sampleDomain].jd,criteria:null};
-      setWorkspace(w=>({...w,isExample:true,applicationReviewed:false,draft:exampleInputs,analysisInputs:exampleInputs,reviewedSections:[],resumeApproved:false,atsChecked:false,atsBaselineText:null}));
+      setWorkspace(w=>({...w,isExample:true,applicationReviewed:false,draft:exampleInputs,analysisInputs:exampleInputs,reviewedSections:[],resumeApproved:false,atsChecked:false,atsBaselineText:null,atsBaselineScore:null,atsBaselineScoreVersion:null}));
       setDocumentView(null);
       focusResult.current='review';setStep('review');setReviewTab('summary');setNotice('Showing a fictional example. Choose Resume & role to add your own document.');window.scrollTo({top:0,behavior:'instant'});
     }catch(e){if(operation===operationRef.current)setError(e.message);}
@@ -223,7 +226,7 @@ function App(){
       const parsed=await parseFile(new File([await response.blob()],`security-audit-demo.${type}`,{type:type==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));
       if(operation!==operationRef.current)return;
       const inputs={...draft,text:parsed.text,extraction:parsed.extraction,jd:PRESETS.aero.jd,domain:'aero',criteria:null};
-      setUndoWorkspace({workspace,step,reviewTab,documentView});setWorkspace(w=>({...w,isExample:true,applicationReviewed:false,draft:inputs,analysisInputs:inputs,reviewedSections:[],resumeApproved:false,atsChecked:false,atsBaselineText:null}));focusResult.current='review';setStep('review');setReviewTab('summary');setDocumentView('security');setNotice('Loaded fictional audit test document. Undo restores your previous draft.');
+      setUndoWorkspace({workspace,step,reviewTab,documentView});setWorkspace(w=>({...w,isExample:true,applicationReviewed:false,draft:inputs,analysisInputs:inputs,reviewedSections:[],resumeApproved:false,atsChecked:false,atsBaselineText:null,atsBaselineScore:null,atsBaselineScoreVersion:null}));focusResult.current='review';setStep('review');setReviewTab('summary');setDocumentView('security');setNotice('Loaded fictional audit test document. Undo restores your previous draft.');
     }catch(error){if(operation===operationRef.current)setError(error.message);}finally{if(operation===operationRef.current)setBusy(false);}
   }
   function reset(){
@@ -361,7 +364,7 @@ function App(){
           </>}
           {step==='ats'&&result&&canCompare&&<>
             <PageHeading id="ats-heading" title="ATS comparison" description={common?'See how your approved resume performs against the original across eight local simulations.':'Your revised resume is ready. ATS simulations are available for supported career areas.'}/>
-            {baselinePending?<p role="status">Comparing both resume versions…</p>:<LazyView view={ats} result={result} baseline={atsBaseline} checked={atsChecked&&!stale} stale={stale} busy={busy}
+            {baselinePending?<p role="status">Comparing both resume versions…</p>:<LazyView view={ats} result={result} baseline={atsBaseline} baselineScore={atsBaselineScore} checked={atsChecked&&!stale} stale={stale} busy={busy}
               onRun={()=>runReview('ats',false,draft,{atsChecked:true})}
               onConfirmAnswers={()=>runReview('ats',true,draft,{atsChecked:true})}
               applicationReviewed={applicationReviewed} tools={common}/>}
@@ -370,7 +373,7 @@ function App(){
             <div className="page-end"><Button onClick={()=>go('improve')}><ArrowLeft size={14}/> Back to Improve</Button>
               <Button kind="primary" disabled={!canFindJobs} onClick={()=>go('jobs')} {...preloadOnIntent(jobs.load)}>Continue to Job matches <ArrowRight size={14}/></Button></div>
           </>}
-          {step==='jobs'&&result&&<><PageHeading title="Job matches" description="See up to 25 European jobs that match skills in your resume."/>{!stale&&<LazyView view={jobs} resume={result.security.scoreText}/>}</>}
+          {step==='jobs'&&result&&<><PageHeading title="Job matches" description="Find current India-based jobs and remote roles open to applicants in India."/>{!stale&&<LazyView view={jobs} resume={result.security.scoreText} area={draft.domain} targetTitle={result.jdInfo?.title??draft.customDomain}/>}</>}
         </>}
         {billingEnabled&&!help&&step==='ats'&&result&&atsChecked&&<LazyView view={saveReview} result={result} stale={stale} session={account.session}/>}
         <PrintReport result={result} applicationReviewed={applicationReviewed} stale={stale}/>
@@ -424,6 +427,7 @@ function Findings({result}){
   }).filter(([,lines])=>lines.length).map(([name])=>name);
   const issues=(result.layoutProblems??result.issues).filter(issue=>issue.severity!=='info');
   return <>
+    {!general&&<ScoreDonut result={result}/>}
     <div className="findings-grid" data-mode={general?'general':'targeted'}>
       <section className="findings-card" data-state="found">
         <h2>Found in your resume</h2>
@@ -494,5 +498,5 @@ function PrintReport({result,applicationReviewed,stale}){
 
 const site=<SiteNavigation><App/></SiteNavigation>;
 createRoot(document.getElementById('root')).render(<ErrorBoundary>
-  {site}
+  <WorkspaceOpening>{site}</WorkspaceOpening>
 </ErrorBoundary>);

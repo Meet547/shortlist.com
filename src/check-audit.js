@@ -1,14 +1,15 @@
 import {SKILLS} from './data.js';
+import {resumeMetrics} from './recruiter.js';
 export const SCORE_MODEL={id:'shortlist-rules-v1',engine:'Local deterministic rules',aiModel:null,weights:[20,25,25,15,15]};
 export const VENDOR_REFERENCES={
   workday:{title:'Workday: HiredScore grades',url:'https://stage.doc.workday.com/hiredscore/en-us/workday-hiredscore/recruiter-productivity-/concept--hiredscore-grades.html',limitation:'Grade letters and qualification-based prioritization are documented. This app does not reproduce Workday’s LLM or proprietary grade calculation.'},
-  greenhouse:{title:'Greenhouse: Application rules',url:'https://support.greenhouse.io/hc/en-us/articles/203105595-Application-rules-overview',limitation:'Configured form rules are documented. Matching-tier thresholds and delay examples here are local assumptions.'},
+  greenhouse:{title:'Greenhouse: Talent Matching',url:'https://support.greenhouse.io/hc/en-us/articles/41131886674075-Talent-Matching-FAQ',limitation:'Talent calibrations and match categories are documented. Shortlist’s factor weights, score thresholds and delay examples are local assumptions.'},
   lever:{title:'Lever: Operating the Archive',url:'https://help.lever.co/s/article/Operating-the-Archive',limitation:'Conditional auto-archive is documented. Fast-forward is an explicitly enabled local form scenario; no matching-score threshold is attributed to Lever.'},
   ashby:{title:'Ashby: AI-assisted application review',url:'https://docs.ashbyhq.com/ai-assisted-application-review',limitation:'Resume criteria and evidence-based evaluation are documented. This app uses supported lexical rules and flags unsupported criteria for manual review.'},
   zoho:{title:'Zoho: Candidate Matches',url:'https://help.zoho.com/portal/en/kb/recruit/zia/zia-matches/articles/candidate-matches',limitation:'Skill-based matching is documented. The 45/25/20/10 weights and pre-screen threshold here are app-defined.'},
   workable:{title:'Workable: Application form questions',url:'https://help.workable.com/hc/en-us/articles/115012087467-What-types-of-questions-can-I-add-to-my-application-form',limitation:'Optional disqualification on designated No answers is documented. Other filters in this app are scenario settings.'},
   darwinbox:{title:'Darwinbox / Keka scenario',url:null,limitation:'Notice, pay, degree and contextual-skill checks are local scenarios. Proprietary ranking behavior has not been validated.'},
-  freshteam:{title:'Freshteam / Kula scenario',url:null,limitation:'This combines a local multi-condition form gate with an app-defined rubric. It is not a validated implementation of either vendor’s internal scoring.'}
+  freshteam:{title:'Kula: Reviewing applications',url:'https://support.kula.ai/articles/1934825564-application-review-stage-overview',limitation:'Criteria-based application scoring is documented for Kula. The grouped Freshteam / Kula rubric and form gate are local approximations.'}
 };
 const state=pass=>pass?'pass':'gap';
 export function scoreExecutionAudit(result){
@@ -31,9 +32,12 @@ export function platformExecutionAudit(result,id,{reviewed=false,stale=false,cam
   }
   if(id==='ashby')for(const [index,criterion]of result.criteria.entries()){add(`criterion-${index+1}`,criterion.criterion,criterion.status==='Met',criterion.status,criterion.reason||'Supported criteria use dated lexical evidence; quotes are extracted verbatim.','Local criteria approximation',criterion.evidence);if(criterion.status==='Manual review'&&ready)checks.at(-1).status='manual';}
   if(id==='lever'){add('fast-forward','Fast-forward scenario enabled',!!a.leverFastForwardEnabled,a.leverFastForwardEnabled?'Enabled':'Disabled','Only enabled, qualifying form scenarios can fast-forward. No vendor matching percentage is assumed.','Scenario rule');if(ready&&!a.leverFastForwardEnabled)checks.at(-1).status='disabled';}
-  if(['zoho','greenhouse','freshteam'].includes(id))add('alignment','Contextual alignment proxy',result.zia>=75,`${result.zia}%`,'45% weighted skill evidence + 25% role/project alignment + 20% degree + 10% keywords/certifications.','App-defined proxy');
+  if(['zoho','greenhouse','freshteam','lever','workable'].includes(id)){
+    const metric=resumeMetrics(result)[id];
+    add('resume-metric','Resume simulation',metric.score!==null&&metric.score>=75,metric.score===null?'Unavailable':`${metric.score}%`,metric.basis,'App-defined proxy');
+    for(const factor of metric.factors??[])add(`factor-${factor.label}`,factor.label,factor.value===factor.max,`${factor.value}/${factor.max}`,'Calculated from the reviewed resume.','App-defined weighting');
+  }
   if(id==='zoho')add('assessment','Pre-screen assessment',result.gate.assessmentPassed,`${a.assessment}/100`,`Threshold: ${a.assessmentThreshold}%`,'Scenario rule');
-  if(id==='workable')add('field-search','Generated recruiter query',result.search.passed,result.search.passed?'All AND clauses pass':'At least one AND clause fails',result.query,'Local Boolean search approximation');
-  if(id==='darwinbox')add('context','Dated contextual skills',result.anchoredMatched.length===result.matched.length&&result.matched.length>0,`${result.anchoredMatched.length}/${result.matched.length}`,'Counts matched concepts with positive inherited duration.','Local contextual-weight approximation');
+  if(id==='darwinbox')add('context','Dated contextual skills',result.anchoredMatched.length===result.matched.length&&result.matched.length>0,`${result.anchoredMatched.length}/${result.matched.length}`,'Counts matched concepts with valid contextual dates; year-only ranges do not invent months.','Local contextual-weight approximation');
   return {platform:id,ready,checks,reference,verifiedAgainstVendorSystem:false,externalVendorCalls:0,engine:'Local rules only',evaluatedChecks:checks.filter(c=>c.executed).length};
 }

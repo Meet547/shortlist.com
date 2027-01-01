@@ -1,0 +1,8 @@
+.score-donut-card{margin:0 0 26px;padding:24px;border:1px solid #e4dfeb;border-radius:22px;background:#fff}
+.score-donut-heading h2{margin:5px 0;font-size:clamp(21px,3vw,28px)}
+.score-donut-heading p{margin:0;color:#706779;font-size:13px}
+.score-donut-layout{display:grid;grid-template-columns:minmax(320px,360px) minmax(0,1fr);gap:20px;align-items:start;justify-content:center}
+.score-donut-detail{padding:20px;border-radius:14px;background:#f6f4f8;min-height:120px;margin-top:24px}
+.score-donut-detail h3{margin:0 0 9px;font-size:16px}.score-donut-detail p{margin:0;color:#655c6b;font-size:13px;line-height:1.5}
+.score-donut-detail ul{list-style:none;padding:0;margin:0;max-height:330px;overflow:auto}.score-donut-detail li{display:flex;gap:12px;justify-content:space-between;padding:11px 0;border-top:1px solid #e3dce8}.score-donut-detail li strong{font-size:13px}.score-donut-detail li>span{font-size:13px;font-weight:700;color:#9a4f54;white-space:nowrap}
+@media(max-width:750px){.score-donut-layout{grid-template-columns:1fr}.score-donut-layout>.bdg{margin:auto}.score-donut-card{padding:18px}}

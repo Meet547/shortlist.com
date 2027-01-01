@@ -14,7 +14,7 @@
 
 A resume can look excellent on a page and still lose its structure when parsed. A list of tools can look impressive and still leave a recruiter asking where you used them. Shortlist makes those gaps visible, with source text, dated evidence and a clear next action.
 
-Upload a resume, review the findings, preview wording fixes, and compare your revised CV with live European job listings. Job matches reads up to three pages from Arbeitnow, ranks listings by recognized skill overlap, and exports up to 25 matches with their evidence and links as an Excel workbook.
+Upload a resume, review the findings, preview wording fixes, and compare your revised CV with current India-based job listings and India-eligible remote roles. Job matches reads public employer career boards, Youth4work and Himalayas, ranks listings by role relevance and recognized skill overlap, and exports up to 25 matches with their evidence and links as an Excel workbook.
 
 > **Current scope:** a review requires a resume and a job description. General and custom career reviews compare words from the job description. Targeted reviews also include scoring and ATS scenarios.
 
@@ -52,8 +52,8 @@ The screenshot contains no personal resume. The [existing hosted workspace](http
 
 1. **Resume & role.** Upload a PDF, DOCX or UTF-8 TXT and paste a job description. Choose **See a sample review** to load a fictional resume and job description together.
 2. **Review findings.** Read what was found, which skills need stronger evidence, and what is missing. Open the document details to inspect reading order or hidden text. Mark Findings reviewed to continue to **Skill evidence**.
-3. **Improve.** Review the issues grouped by score impact, then choose **Fix all issues with AI** for a full draft preview. Add verified details when needed or open the manual preview, then apply the revised resume.
-4. **ATS comparison.** Compare the original and revised resume on eight local ATS simulations for supported roles. Each card shows the score change and the evidence behind it. Export the reviewed resume here.
+3. **Improve.** Review the issues grouped by score impact, then choose **Generate AI revision** for a full draft preview. Add verified details when needed or open the manual preview. The preview checks which original issues changed before you apply the revised resume.
+4. **ATS comparison.** Compare the original and revised resume on eight local ATS simulations for supported roles. Each card shows the independently calculated original and revised score, using the same role criteria, and the evidence behind the change. The provider-specific scores are local approximations. Export the reviewed resume here.
 5. **Job matches.** Compare the reviewed resume against live job listings.
 
 **A changed draft needs a fresh review.** Editing the resume, job description, criteria, application answers or analysis date marks the results out of date and blocks exports until they match again.
@@ -74,7 +74,7 @@ Paste an independent reference to identify missing passages and words. Word head
 
 ### Skills with evidence, dates and context
 
-A skill mention and demonstrated experience answer different questions. Shortlist groups project and internship bullets, normalizes month ranges, unions overlapping intervals, and attaches verbatim evidence to matched skills. A flat skills list receives zero months of experience and an unknown last-use date.
+A skill mention and demonstrated experience answer different questions. Shortlist groups project and internship bullets, normalizes month ranges, unions overlapping intervals, and attaches verbatim evidence to matched skills. Year-only ranges count as dated context without assigning an exact month duration. A flat skills list receives zero months of experience and an unknown last-use date.
 
 Recruiter search supports Boolean expressions, parentheses, negation, exact phrases, wildcards and field scopes. Full-phrase/acronym checks expose cases such as `Finite Element Analysis` and `FEA`.
 
@@ -148,7 +148,7 @@ For module responsibilities, source-position mapping, score execution and state 
 
 ## Privacy
 
-Parsing, scoring and ATS simulations run in your browser. If you choose **Fix all issues with AI**, Cloudflare Workers AI receives your resume text, a summary of the findings, and any verified details you enter. Detected email addresses, phone numbers, and links are masked before sending. Opening Job matches fetches public listings from Arbeitnow; those requests contain no resume text or search filters.
+Parsing, scoring and ATS simulations run in your browser. If you choose **Generate AI revision**, the configured provider (Ollama Cloud when available, otherwise Cloudflare Workers AI) receives your resume text, a summary of the findings, and any verified details you enter. Detected email addresses, phone numbers, and links are masked before sending. Opening Job matches fetches public India job listings from employer career boards, Youth4work and Himalayas. Only a preset career-area keyword is sent to job sources. Resume matching and location filters run in the browser.
 
 Draft text, extraction data, previews, and the original text used for the ATS comparison are stored in **this tab's `sessionStorage`**. This is browser storage, not encrypted document storage; browser session restoration may retain it. **Start over** clears the active workspace and offers a brief Undo. Exports stay under your control.
 

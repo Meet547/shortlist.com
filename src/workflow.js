@@ -1,6 +1,7 @@
 import {PRESETS,DEFAULT_APPLICATION} from './data.js';
 
 export const WORKSPACE_VERSION=2;
+export const SCORING_VERSION=3;
 export const JOB_DESCRIPTION_REQUIRED='Paste a job description to start your review.';
 export const STEPS=[{id:'setup',number:'01',label:'Resume & role'},{id:'review',number:'02',label:'Review findings'},{id:'improve',number:'03',label:'Improve'},{id:'ats',number:'04',label:'ATS comparison'},{id:'jobs',number:'05',label:'Job matches'}];
 export const REVIEW_TABS=[{id:'summary',label:'Findings'},{id:'skills',label:'Skill evidence'}];
@@ -11,7 +12,7 @@ export function advanceReview(reviewed,selected){
 }
 const plainExtraction=()=>({type:'text',name:'Pasted resume',geometryVerified:false,issues:[],tables:0,textboxes:0,hyperlinks:[],pages:[]});
 export function newWorkspace(asOf) {
-  return {version:WORKSPACE_VERSION,draft:{text:'',jd:'',domain:'general',customDomain:'',extraction:plainExtraction(),application:{...DEFAULT_APPLICATION},asOf,criteria:null},analysisInputs:null,company:'',isExample:false,applicationReviewed:false,reviewedSections:[],resumeApproved:false,atsChecked:false,atsBaselineText:null};
+  return {version:WORKSPACE_VERSION,draft:{text:'',jd:'',domain:'general',customDomain:'',extraction:plainExtraction(),application:{...DEFAULT_APPLICATION},asOf,criteria:null},analysisInputs:null,company:'',isExample:false,applicationReviewed:false,reviewedSections:[],resumeApproved:false,atsChecked:false,atsBaselineText:null,atsBaselineScore:null,atsBaselineScoreVersion:null};
 }
 export function restoreWorkspace(raw,asOf) {
   const fresh=newWorkspace(asOf);
@@ -34,7 +35,8 @@ export function restoreWorkspace(raw,asOf) {
       ?REVIEW_TABS.map(tab=>tab.id).filter(id=>raw.reviewedSections.includes(id)):[];
     const resumeApproved=reviewedSections.length===REVIEW_TABS.length&&!!raw.resumeApproved&&draft.text===analysisInputs?.text;
     const atsBaselineText=reviewedSections.length===REVIEW_TABS.length&&typeof raw.atsBaselineText==='string'?raw.atsBaselineText.slice(0,250000):null;
-    return {...fresh,draft,analysisInputs,company:typeof raw.company==='string'?raw.company.slice(0,120):'',isExample:!!raw.isExample,applicationReviewed:!!raw.applicationReviewed,reviewedSections,resumeApproved,atsBaselineText,atsChecked:resumeApproved&&!!raw.atsChecked&&!isReviewStale(draft,analysisInputs)};
+    const atsBaselineScore=atsBaselineText!==null&&raw.atsBaselineScoreVersion===SCORING_VERSION&&typeof raw.atsBaselineScore==='number'&&Number.isFinite(raw.atsBaselineScore)?raw.atsBaselineScore:null;
+    return {...fresh,draft,analysisInputs,company:typeof raw.company==='string'?raw.company.slice(0,120):'',isExample:!!raw.isExample,applicationReviewed:!!raw.applicationReviewed,reviewedSections,resumeApproved,atsBaselineText,atsBaselineScore,atsChecked:resumeApproved&&!!raw.atsChecked&&!isReviewStale(draft,analysisInputs)};
   }
   // Earlier drafts are retained as inputs, never presented as a fresh analysis.
   return {...fresh,draft:clean(raw)||fresh.draft,company:typeof raw.company==='string'?raw.company.slice(0,120):''};

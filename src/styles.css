@@ -53,13 +53,13 @@ main { padding: 44px 0 0; min-height: calc(100vh - 240px); }
 h1 { font-size: 34px; letter-spacing: -1.15px; line-height: 1.2; font-weight: 600; }
 .page-heading p { overflow-wrap: anywhere; font-size: 14px; line-height: 1.75; max-width: 650px; margin-top: 13px; }
 .heading-action { flex-shrink: 0; }
-.button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: auto; min-height: 40px; padding: 10px 15px; border: 1px solid #d4d4d4; border-radius: 4px; background: #fff; color: #252525; font-weight: 500; font-size: 12px; line-height: 1.5; text-decoration: none; transition: background .12s, border-color .12s; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: auto; min-height: 44px; padding: 10px 15px; border: 1px solid #d4d4d4; border-radius: 4px; background: #fff; color: #252525; font-weight: 500; font-size: 12px; line-height: 1.5; text-decoration: none; transition: background .12s, border-color .12s; }
 .button:hover:not(:disabled) { background: #f5f5f5; border-color: #aaa; }
 .button.primary { background: #171717; border-color: #171717; color: #fff; }
 .button.primary:hover:not(:disabled) { background: #333; border-color: #333; }
 .button.text { border-color: transparent; background: transparent; padding-left: 0; padding-right: 0; }
 .button.text:hover:not(:disabled) { color: #111; background: none; text-decoration: underline; }
-.button.small { min-height: 33px; padding: 7px 10px; font-size: 11px; }
+.button.small { min-height: 44px; padding: 7px 10px; font-size: 11px; }
 .badge { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #dedede; border-radius: 3px; font-size: 10px; padding: 4px 7px; font-weight: 400; line-height: 1.4; white-space: nowrap; background: #fff; }
 .badge i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
 .badge.green { color: #34463c; border-color: #ccd5cf; }
@@ -90,7 +90,7 @@ textarea::placeholder, input::placeholder { opacity: 1; }
 .input-section > label { margin-bottom: 10px; }
 .label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 25px 0 10px; }
 .label-row label { flex-shrink: 0; }
-.inline-link { text-decoration: underline; text-underline-offset: 3px; font-size: 11px; padding: 0; line-height: 1.7; }
+.inline-link { display:inline-flex; align-items:center; justify-content:center; min-height:44px; text-decoration: underline; text-underline-offset: 3px; font-size: 11px; padding: 0; line-height: 1.7; }
 .inline-link:hover { color: #111; }
 .input-jd { min-height: 420px; font-size: 12px; line-height: 1.85; padding: 15px; }
 .advanced-options { margin: 23px 0 0; border-top: 1px solid var(--line); }
@@ -425,7 +425,7 @@ cite { display: block; margin-top: 9px; font-size: 10px; font-style: normal; }
   .header-inner { min-height: 68px; padding: 0 20px; gap: 12px; }
   .wordmark { font-size: 25px; }
   .header-actions { gap: 15px; }
-  .header-actions .button { font-size: 10px; gap: 5px; min-height: 35px; }
+  .header-actions .button { font-size: 11px; gap: 5px; min-height: 44px; }
   .header-actions svg { display: none; }
   .workspace { padding: 0 20px; }
   main { padding-top: 31px; }

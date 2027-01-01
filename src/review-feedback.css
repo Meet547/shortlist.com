@@ -60,7 +60,7 @@
   box-shadow: 0 0 0 5px #eae7ed, 0 3px 8px #2117280a;
 }
 .vanta-review-tabs button:focus-visible { outline: 2px solid #807188; outline-offset: -2px; }
-.page-end.review-section-actions { position: sticky; z-index: 2; bottom: 0; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line); margin-top: 26px; padding: 12px 0; background: #fffffff5; backdrop-filter: blur(12px); }
+.page-end.review-section-actions { position: sticky; z-index: 2; bottom: 0; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line); margin-top: 26px; padding: 12px 0; background: var(--page-background); }
 .review-section-actions .button:last-child { margin-left: auto; }
 .general-evidence { padding: 0 22px 20px; }
 .general-evidence ul { margin: 0; padding-left: 20px; }

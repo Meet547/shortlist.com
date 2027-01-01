@@ -80,6 +80,12 @@ export const SKILLS = [
   concept('cpp','C++',['C plus plus'],['robotics']),
   concept('altium','Altium',[],['robotics','uav']),
   concept('fos','FOS',['Factor of Safety'],['aero','ev','uav','robotics'],'Factor of Safety','FOS'),
+  concept('llm','Large Language Models',['LLM','LLMs','large language model','large language models'],['ai']),
+  concept('generativeai','Generative AI',['GenAI','gen AI'],['ai']),
+  concept('rag','Retrieval-Augmented Generation',['retrieval augmented generation','RAG'],['ai']),
+  concept('promptengineering','Prompt Engineering',['prompt-engineered','prompt systems','prompt libraries'],['ai']),
+  concept('apiintegration','API Integration',['API integrations','integrate APIs','integrating APIs'],['ai']),
+  concept('workflowautomation','Workflow Automation',['automation workflows','workflow orchestration','automated workflows','automated pipelines'],['ai']),
 ];
 
 export const PRESETS = {

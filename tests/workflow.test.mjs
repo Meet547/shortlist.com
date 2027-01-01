@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newWorkspace,restoreWorkspace,isReviewStale,validateReview,reviewTasks,changeDomain,STEPS,REVIEW_TABS,advanceReview} from '../src/workflow.js';
-import {comparePlatforms,platformGuide,recruiterOutcome,PLATFORM_GUIDES} from '../src/recruiter.js';
+import {newWorkspace,restoreWorkspace,isReviewStale,validateReview,reviewTasks,changeDomain,STEPS,REVIEW_TABS,advanceReview,SCORING_VERSION} from '../src/workflow.js';
+import {comparePlatforms,revisionComparison,platformGuide,recruiterOutcome,PLATFORM_GUIDES} from '../src/recruiter.js';
 import {analyze} from '../src/engine.js';
 import {analyzeGeneral} from '../src/general-review.js';
 import {PRESETS,sampleResume} from '../src/data.js';
@@ -56,10 +56,12 @@ test('review progress survives a session restore and requires every available se
 });
 test('only ATS results for the approved reviewed draft survive a session restore',()=>{
   const inputs=draft();
-  const approved={...newWorkspace(day),draft:inputs,analysisInputs:inputs,reviewedSections:['summary','skills'],resumeApproved:true,atsChecked:true,atsBaselineText:draft(false).text};
+  const approved={...newWorkspace(day),draft:inputs,analysisInputs:inputs,reviewedSections:['summary','skills'],resumeApproved:true,atsChecked:true,atsBaselineText:draft(false).text,atsBaselineScore:42.7,atsBaselineScoreVersion:SCORING_VERSION};
   const restored=restoreWorkspace(approved,day);
   assert.equal(restored.atsChecked,true);
   assert.equal(restored.atsBaselineText,draft(false).text);
+  assert.equal(restored.atsBaselineScore,42.7);
+  assert.equal(restoreWorkspace({...approved,atsBaselineScoreVersion:1},day).atsBaselineScore,null);
   assert.equal(restoreWorkspace({...approved,atsBaselineText:undefined},day).atsBaselineText,null);
   assert.deepEqual(STEPS.slice(2).map(step=>step.id),['improve','ats','jobs']);
   const updated={...approved,draft:{...inputs,text:inputs.text+'\nA newer draft.'}};
@@ -168,4 +170,22 @@ test('platform-specific outcomes explain different workflow stages',()=>{
 test('graduate-requisition exception controls the main outcome as well as the details',()=>{
   const r=result();assert.match(recruiterOutcome(r,'workday',{reviewed:true,campus:true}).title,/Not graded/);
   assert.match(recruiterOutcome(r,'workday',{reviewed:true,campus:false}).title,/Simulated grade/);
+});
+
+test('provider comparisons use distinct evidence models and independently re-run original and revised text',()=>{
+  const revised=draft();
+  const original={...revised,text:revised.text.replace('INTERNSHIPS','MY ENGINEERING JOURNEY').replace('ENGINEERING PROJECTS','WHERE I’VE BUILT THINGS')};
+  const before=analyze(original),after=analyze(revised);
+  const comparison=revisionComparison(before,after);
+  assert.notEqual(before.scoringText,after.scoringText);
+  assert.ok(comparison.gained>=5);
+  assert.ok(comparison.diagnosticGain>0);
+  assert.equal(comparison.lost,0);
+  const row=id=>comparison.rows.find(item=>item.id===id);
+  assert.notEqual(row('greenhouse').beforeScore,row('zoho').beforeScore);
+  assert.notEqual(row('freshteam').beforeScore,row('zoho').beforeScore);
+  assert.equal(row('workday').beforeScore,0);
+  assert.ok(row('workday').score>0);
+  assert.equal(row('lever').delta,0);
+  assert.equal(row('workable').delta,0);
 });

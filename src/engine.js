@@ -11,14 +11,15 @@ const monthMap={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov
 export function normalizeDate(value,asOf){
   if(/^(present|current|now)$/i.test(value.trim()))return asOf.slice(0,7);
   const m=value.match(/^(\d{4})-(0[1-9]|1[0-2])$/);if(m)return m[0];
+  if(/^20\d{2}$/.test(value.trim()))return value.trim();
   const n=value.match(/^(0?[1-9]|1[0-2])\/(\d{4})$/);if(n)return `${n[2]}-${n[1].padStart(2,'0')}`;
   const w=value.match(/^([A-Za-z]{3,9})\.?\s+(\d{4})$/);return w&&monthMap[w[1].slice(0,3).toLowerCase()]?`${w[2]}-${String(monthMap[w[1].slice(0,3).toLowerCase()]).padStart(2,'0')}`:null;
 }
-const dateToken='(?:[A-Za-z]{3,9}\\.?\\s+20\\d{2}|(?:0?[1-9]|1[0-2])\\/20\\d{2}|20\\d{2}-(?:0[1-9]|1[0-2]))';
+const dateToken='(?:(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\.?\\s+20\\d{2}|(?:0?[1-9]|1[0-2])\\/20\\d{2}|20\\d{2}-(?:0[1-9]|1[0-2])|20\\d{2})';
 const dateRange=new RegExp(`(${dateToken})\\s*(?:–|—|−|\\bto\\b|-)\\s*(${dateToken}|Present|Current|Now)`,'i');
 const monthIndex=d=>Number(d.slice(0,4))*12+Number(d.slice(5,7))-1;
 export function unionMonths(intervals){
-  const spans=intervals.filter(([a,b])=>a&&b&&a<b).map(([a,b])=>[monthIndex(a),monthIndex(b)]).sort((a,b)=>a[0]-b[0]);let end=-Infinity,total=0;
+  const spans=intervals.filter(([a,b])=>/^\d{4}-\d{2}$/.test(a)&&/^\d{4}-\d{2}$/.test(b)&&a<b).map(([a,b])=>[monthIndex(a),monthIndex(b)]).sort((a,b)=>a[0]-b[0]);let end=-Infinity,total=0;
   for(const [a,b]of spans){total+=Math.max(0,b-Math.max(a,end));end=Math.max(end,b);}return total;
 }
 const ZONES=[
@@ -46,10 +47,13 @@ function extractBlocks(document,asOf){
     const lines=document.zones[section];let block=null,buffer=[];
     const push=()=>{if(block){blocks.push(block);block=null;}};
     for(let i=0;i<lines.length;i++){
-      const item=lines[i],line=item.text.trim(),range=line.match(dateRange),bullet=/^\s*[-•▪●*‣]/.test(item.text);
+      const item=lines[i],line=item.text.trim(),bullet=/^\s*[-•▪●*‣]/.test(item.text),range=bullet?null:line.match(dateRange);
+      // A project may give only its year. That establishes dated context, but
+      // must never be converted into an invented number of experience months.
+      const year=!bullet&&!range?line.match(/(?:^|\s*\|\s*|\s+[—–-]\s+)((?:19|20)\d{2})(?:\s*\|\s*(?:in progress|ongoing))?\s*$/i)?.[1]:null;
       const roleLine=!bullet&&(/\s[—–]\s|\s\|\s/.test(line)||/\b(intern|lead|engineer|member|designer)\b/i.test(line));
-      if(range||roleLine){
-        if(range&&block&&!block.StartDate&&block.BulletPoints.length===0){
+      if(range||year||roleLine){
+        if((range||year)&&block&&!block.StartDate&&block.BulletPoints.length===0){
           block.Header+=` | ${line}`;
         }else{
           push();const header=[...buffer.slice(-2).map(x=>x.text.trim()),line].join(' | ');buffer=[];
@@ -57,9 +61,18 @@ function extractBlocks(document,asOf){
         }
         if(range){
           block.StartDate=normalizeDate(range[1],asOf);block.EndDate=normalizeDate(range[2],asOf);
-          block.DateValid=!!(block.StartDate&&block.EndDate&&block.StartDate<=block.EndDate&&block.EndDate<=asOf.slice(0,7));
-          block.DurationMonths=block.DateValid?monthIndex(block.EndDate)-monthIndex(block.StartDate):0;
+          const precise=block.StartDate?.length===7&&block.EndDate?.length===7;
+          block.DatePrecision=precise?'month':'year';
+          const start=precise?block.StartDate:block.StartDate?.slice(0,4);
+          const end=precise?block.EndDate:block.EndDate?.slice(0,4);
+          block.DateValid=!!(start&&end&&start<=end&&block.StartDate<=asOf.slice(0,block.StartDate.length)&&block.EndDate<=asOf.slice(0,block.EndDate.length));
+          block.DurationMonths=block.DateValid&&precise?monthIndex(block.EndDate)-monthIndex(block.StartDate):0;
           if(!block.DateValid)block.DateIssue='Invalid, reversed or future date range.';
+        }else if(year){
+          block.StartDate=year;block.EndDate=year;
+          block.DatePrecision='year';block.DateValid=year<=asOf.slice(0,4);
+          block.DurationMonths=0;
+          if(!block.DateValid)block.DateIssue='Future project year.';
         }
         continue;
       }
@@ -83,15 +96,16 @@ function extractBlocks(document,asOf){
 }
 const emailRe=/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
 const phoneRe=/(?<!\d)(?:\+?91[\s.-]?)?[6-9](?:[\s.-]?\d){9}(?!\d)/;
-const urlRe=/(?:https?:\/\/|www\.)[^\s<>|]+/gi;
+const urlRe=/(?<![@\w])(?:(?:https?:\/\/|www\.)?[a-z0-9][a-z0-9.-]*\.(?:com|org|net|io|dev|app|in|me|co|ai|site|xyz|edu)(?:\/[^\s<>|]*)?)/gi;
 const isPortfolio=u=>/github\.com|grabcad\.com|portfolio|behance\.net|notion\.site|sites\.google\.com|drive\.google\.com/i.test(u)||(!/linkedin\.com/i.test(u));
 function contactInfo(text,extraction){
   const blocked=(extraction.marginText||'')+'\n'+(extraction.headerFooterText||'');
   const inMain=pattern=>{const m=text.match(pattern);return m&&!blocked.includes(m[0])?m[0]:null;};
   const urls=[...text.matchAll(urlRe)].map(m=>m[0].replace(/[),.;]+$/,''));
-  const links=[...(extraction.hyperlinks||[]),...urls].filter(u=>/^https?:\/\//i.test(u));
+  const links=[...(extraction.hyperlinks||[]),...urls].map(raw=>({raw,href:/^https?:\/\//i.test(raw)?raw:`https://${raw.replace(/^www\./i,'www.')}`}));
   const header=text.split('\n').slice(0,8).join('\n');
-  return {FullName:text.split('\n').find(l=>l.trim())?.trim()||'Candidate',Email:inMain(emailRe),Phone:inMain(phoneRe),Location:inMain(/(?:Pune|Bengaluru|Bangalore|Hyderabad|Chennai|Mumbai|Delhi|Noida|Gurugram|Ahmedabad|Kolkata|Nagpur|Nashik|Coimbatore|Indore|Jaipur|Lucknow|Kochi|Thiruvananthapuram|Surat|NCR)\s*,\s*[A-Za-z ]+/i),LinkedIn:links.find(u=>/linkedin\.com/i.test(u)&&!blocked.includes(u))||null,Portfolio:links.find(u=>isPortfolio(u)&&!blocked.includes(u))||null,PortfolioInHeader:links.some(u=>isPortfolio(u)&&(header.includes(u)||(extraction.headerHyperlinks||[]).includes(u))&&!blocked.includes(u)),URLs:[...new Set(links)]};
+  const visible=link=>!blocked.includes(link.raw)&&!blocked.includes(link.href);
+  return {FullName:text.split('\n').find(l=>l.trim())?.trim()||'Candidate',Email:inMain(emailRe),Phone:inMain(phoneRe),Location:inMain(/(?:Pune|Bengaluru|Bangalore|Hyderabad|Chennai|Mumbai|Delhi|Noida|Gurugram|Ahmedabad|Kolkata|Nagpur|Nashik|Coimbatore|Indore|Jaipur|Lucknow|Kochi|Thiruvananthapuram|Surat|NCR)\s*,\s*[A-Za-z ]+/i),LinkedIn:links.find(link=>/linkedin\.com/i.test(link.href)&&visible(link))?.href||null,Portfolio:links.find(link=>isPortfolio(link.href)&&visible(link))?.href||null,PortfolioInHeader:links.some(link=>isPortfolio(link.href)&&(header.includes(link.raw)||(extraction.headerHyperlinks||[]).includes(link.href))&&visible(link)),URLs:[...new Set(links.filter(visible).map(link=>link.href))]};
 }
 export function auditApplication(input){
   const a={...DEFAULT_APPLICATION,...input},fails=[],warnings=[];
@@ -112,6 +126,17 @@ export function auditApplication(input){
   const assessmentPassed=assessmentValid&&Number(a.assessment)>=Number(a.assessmentThreshold);
   return {answers:a,fails,warnings,passed:fails.length===0,assessmentPassed,assessmentValid};
 }
+function jobTitle(lines,domain){
+  const first=lines[0]?.trim()||'';
+  const hiring=first.match(/\b(?:looking for|seeking|hiring|recruiting)\s+(?:an?\s+)?(.+?)(?=\s+(?:who|that|to|with|for|at)\b|[,.!?]|$)/i)?.[1]?.trim();
+  if(hiring&&hiring.length<=80)return hiring;
+  const opening=first.match(/^([A-Za-z][A-Za-z /&+-]{1,70}?(?:Engineer|Developer|Designer|Scientist|Analyst|Architect|Manager|Intern|Specialist))\s*[.!?:]/)?.[1]?.trim();
+  if(opening)return opening;
+  const heading=first.replace(/\s+[—–].*$/,'').trim();
+  if(heading&&heading.length<=80&&!/[.!?]/.test(heading))return heading;
+  const overview=lines.slice(0,8).join(' ').match(/\bAs\s+an?\s+([A-Za-z][A-Za-z /&+-]{1,70}?(?:Engineer|Developer|Designer|Scientist|Analyst|Architect|Manager|Intern|Specialist))\b/i)?.[1]?.trim();
+  return overview||PRESETS[domain].title;
+}
 export function extractJD(jd,domain){
   const lines=jd.split('\n').filter(l=>l.trim());let section='required';const required=[],preferred=[];
   for(const line of lines){
@@ -121,7 +146,9 @@ export function extractJD(jd,domain){
     for(const s of SKILLS.filter(skill=>!['aero','ev','uav','robotics'].includes(domain)||skill.domains.some(area=>['aero','ev','uav','robotics'].includes(area)))){if(matches(line,s).length)(section==='preferred'?preferred:section==='required'?required:[]).push(s.id);}
   }
   const req=[...new Set(required)],pref=[...new Set(preferred)].filter(id=>!req.includes(id));
-  return {broadCareer:!['aero','ev','uav','robotics'].includes(domain),title:lines[0]?.replace(/\s+[—–].*$/,'').trim()||PRESETS[domain].title,required:req,preferred:pref,all:[...new Set([...req,...pref])],degreeRequired:/\b(B\.?\s?(?:Tech|E)\.?|bachelor|degree)\b/i.test(jd),minimumExperience:Number(jd.match(/(?:minimum|at least|minimum of)\s+(\d+)\+?\s*years?/i)?.[1]||0),graduationYears:[...new Set([...jd.matchAll(/\b(202[0-9])\b/g)].map(m=>m[1]))]};
+  const minimumExperience=Number(jd.match(/(?:minimum|at least|minimum of)\s+(\d+)\+?\s*years?/i)?.[1]
+    ||jd.match(/\b(\d+)\s*[–—-]\s*\d+\s*years?\b/i)?.[1]||0);
+  return {broadCareer:!['aero','ev','uav','robotics'].includes(domain),title:jobTitle(lines,domain),required:req,preferred:pref,all:[...new Set([...req,...pref])],degreeRequired:/\b(B\.?\s?(?:Tech|E)\.?|bachelor|degree)\b/i.test(jd),minimumExperience,graduationYears:[...new Set([...jd.matchAll(/\b(202[0-9])\b/g)].map(m=>m[1]))]};
 }
 export function generatedQuery(jdInfo){
   const groups=jdInfo.broadCareer?[]:['("Mechanical" OR "Aerospace" OR "Mechatronics" OR "Automotive")'];
@@ -132,9 +159,11 @@ export function generatedQuery(jdInfo){
 }
 export function defaultCriteria(jdInfo){
   const names=jdInfo.required.slice(0,4).map(id=>SKILLS.find(s=>s.id===id)?.name);
-  return [names.slice(0,2).join(' and ')+' in hands-on engineering work',names.slice(2,4).join(' and ')+' demonstrated in a project or internship','B.Tech or B.E. in Mechanical, Aerospace, Mechatronics or Automotive Engineering','Quantified physical hardware design or validation impact'].filter(x=>x.length>15);
+  const first=names.slice(0,2),second=names.slice(2,4);
+  if(jdInfo.broadCareer)return [first.length?first.join(' and ')+' in dated project or work evidence':'',second.length?second.join(' and ')+' demonstrated in a project or internship':'',jdInfo.degreeRequired?'Relevant degree stated in education':'','Measurable project outcome'].filter(Boolean);
+  return [first.length?first.join(' and ')+' in hands-on engineering work':'',second.length?second.join(' and ')+' demonstrated in a project or internship':'','B.Tech or B.E. in Mechanical, Aerospace, Mechatronics or Automotive Engineering','Quantified physical hardware design or validation impact'].filter(Boolean);
 }
-function evaluateCriteria(criteria,document,blocks){
+function evaluateCriteria(criteria,document,blocks,domain){
   return criteria.map(criterion=>{
     const concepts=SKILLS.filter(s=>matches(criterion,s).length);
     const education=/B\.?(?:Tech|E)|bachelor|degree|education/i.test(criterion);
@@ -143,8 +172,8 @@ function evaluateCriteria(criteria,document,blocks){
     const mixedLogic=concepts.length>1&&/\bor\b/i.test(criterion)&&/\band\b/i.test(criterion);
     if((!concepts.length&&!education&&!hardware)||mixedLogic||/\b(?:CGPA|GPA|percentile)\b|[<>]=?/.test(criterion))return {criterion,status:'Manual review',coverage:0,evidence:[],reason:'No reliable local evaluator for this requirement. This app does not run a semantic language model.'};
     const pool=education?document.zones.Education:blocks.flatMap(b=>b.DateValid?b.Evidence:[]);
-    const relevant=pool.filter(l=>concepts.length?concepts.some(s=>matches(l.text,s).length&&!negativeEvidence(l.text,s)):hardware?impactElements(l.text).complete:criterion.toLowerCase().split(/\W+/).filter(t=>t.length>4&&!['experience','demonstrated','engineering','hands','with','have'].includes(t)).some(t=>has(l.text,t)));
-    const satisfied=concepts.length?concepts.filter(s=>relevant.some(l=>matches(l.text,s).length&&!negativeEvidence(l.text,s))).length:education?Number(relevant.some(l=>/B\.?\s?(Tech|E)\.?|Bachelor/i.test(l.text))):Number(relevant.length>0);
+    const relevant=pool.filter(l=>concepts.length?concepts.some(s=>matches(l.text,s).length&&!negativeEvidence(l.text,s)):hardware?impactElements(l.text,domain).complete:criterion.toLowerCase().split(/\W+/).filter(t=>t.length>4&&!['experience','demonstrated','engineering','hands','with','have'].includes(t)).some(t=>has(l.text,t)));
+    const satisfied=concepts.length?concepts.filter(s=>relevant.some(l=>matches(l.text,s).length&&!negativeEvidence(l.text,s))).length:education?Number(relevant.some(l=>/B\.?\s?(Tech|E|Sc|A)\.?|Bachelor|M\.?\s?(Tech|Sc|A)\.?|Master|Diploma/i.test(l.text))):Number(relevant.length>0);
     const alternative=concepts.length>1&&/\bor\b/i.test(criterion),target=alternative?1:concepts.length||1;
     const metCount=alternative?Math.min(1,satisfied):satisfied;
     const requiredMonths=duration?Number(duration[1])*(/^year/i.test(duration[2])?12:1):0;
@@ -154,11 +183,12 @@ function evaluateCriteria(criteria,document,blocks){
     return {criterion,status,coverage:durationMet?ratio(metCount,target):0,evidence:relevant.slice(0,3).map(l=>({line:l.line,quote:l.text.trim()})),reason:duration?`Dated evidence: ${months} months; criterion requires at least ${requiredMonths} months.`:'Supported local lexical and scope checks; not a vendor AI evaluation.'};
   });
 }
-export function impactElements(bullet){
-  const action=/\b(designed|modeled|modelled|simulated|fabricated|validated|optimized|optimised|integrated|analysed|analyzed|developed|tested|manufactured|sized)\b/i.test(bullet);
-  const tool=SKILLS.filter(s=>/solidworks|catia|nx|creo|ansys|abaqus|nastran|hypermesh|fluent|matlab|simulink|ros|altium|gazebo|xflr|python|cpp|mujoco|isaac|star|lsdyna|hyperworks|dfmea|gdt/.test(s.id)).some(s=>matches(bullet,s).length>0);
-  const subsystem=/\b(gearbox|chassis|bracket|monocoque|battery|cold plate|thermal plate|manipulator|nozzle|valve|airframe|gripper|enclosure|actuator|fixture|landing gear|propeller|motor|assembly|frame|feed system|end.of.arm|sensor|controller)\b/i.test(bullet);
-  const metric=/(?:\d+(?:\.\d+)?\s*(?:%|kg|kpa|mpa|pa\b|mm|cm|nm\b|n\b|kw|w\b|v\b|g\b|k\b|°c|deg|hz|rpm|seconds?|mins?|minutes?|hours?|m\b)|(?:factor of safety|FOS)\s*(?:of|=|:)?\s*\d+(?:\.\d+)?)/i.test(bullet);
+export function impactElements(bullet,domain='aero'){
+  const hardware=['aero','ev','uav','robotics'].includes(domain);
+  const action=/\b(designed|modeled|modelled|simulated|fabricated|validated|optimized|optimised|integrated|analysed|analyzed|developed|tested|manufactured|sized|built|created|implemented|deployed|automated|trained|evaluated|improved)\b/i.test(bullet);
+  const tool=SKILLS.filter(s=>!hardware||/solidworks|catia|nx|creo|ansys|abaqus|nastran|hypermesh|fluent|matlab|simulink|ros|altium|gazebo|xflr|python|cpp|mujoco|isaac|star|lsdyna|hyperworks|dfmea|gdt/.test(s.id)).some(s=>matches(bullet,s).length>0);
+  const subsystem=hardware?/\b(gearbox|chassis|bracket|monocoque|battery|cold plate|thermal plate|manipulator|nozzle|valve|airframe|gripper|enclosure|actuator|fixture|landing gear|propeller|motor|assembly|frame|feed system|end.of.arm|sensor|controller)\b/i.test(bullet):/\b(model|pipeline|dashboard|application|app|service|api|system|workflow|dataset|database|interface|platform|classifier|chatbot|report|process|algorithm|tool)\b/i.test(bullet);
+  const metric=/(?:\d+(?:\.\d+)?\s*(?:%|kg|kpa|mpa|pa\b|mm|cm|nm\b|n\b|kw|w\b|v\b|g\b|k\b|°c|deg|hz|rpm|seconds?|mins?|minutes?|hours?|m\b|users?|requests?|records?|documents?|tests?|samples?|rows?|errors?|points?)|(?:factor of safety|FOS)\s*(?:of|=|:)?\s*\d+(?:\.\d+)?)/i.test(bullet);
   return {action,tool,subsystem,metric,complete:action&&tool&&subsystem&&metric};
 }
 export function analyze({text,jd,domain='aero',extraction={},application=DEFAULT_APPLICATION,asOf='2026-10-27',criteria:customCriteria}){
@@ -167,16 +197,16 @@ export function analyze({text,jd,domain='aero',extraction={},application=DEFAULT
   const document=zoneDocument(text),blocks=extractBlocks(document,asOf),contact=contactInfo(text,extraction),jdInfo=extractJD(jd,domain),gate=auditApplication(application);
   const skills=SKILLS.filter(s=>matches(text,s).length).map(s=>{
     const evidence=blocks.flatMap(b=>b.Evidence.filter(l=>matches(l.text,s).length&&!negativeEvidence(l.text,s)).map(l=>({block:b,line:l.line,quote:l.text.trim()})));
-    const anchored=evidence.filter(e=>e.block.DateValid&&e.block.DurationMonths>0),months=unionMonths(anchored.map(e=>[e.block.StartDate,e.block.EndDate]));
-    return {CanonicalName:s.name,RawMatches:matches(text,s),TaxonomyID:s.id,MonthsOfExperience:months,LastUsedDate:anchored.map(e=>e.block.EndDate).sort().at(-1)||null,IsOrphanSkill:months===0,ContextualWeight:months>0?1:0.25,SourceSection:[...new Set(document.lines.filter(l=>matches(l.text,s).length).map(l=>l.section))],Evidence:evidence.map(e=>({line:e.line,quote:e.quote,Organization:e.block.Organization,StartDate:e.block.StartDate,EndDate:e.block.EndDate})),Required:jdInfo.required.includes(s.id),Preferred:jdInfo.preferred.includes(s.id),full:s.full,acronym:s.acronym,dual:!s.full||(has(text,s.full)&&has(text,s.acronym))};
+    const anchored=evidence.filter(e=>e.block.DateValid&&(e.block.DurationMonths>0||e.block.DatePrecision==='year')),months=unionMonths(anchored.map(e=>[e.block.StartDate,e.block.EndDate]));
+    return {CanonicalName:s.name,RawMatches:matches(text,s),TaxonomyID:s.id,MonthsOfExperience:months,LastUsedDate:anchored.map(e=>e.block.EndDate).sort().at(-1)||null,IsOrphanSkill:anchored.length===0,ContextualWeight:anchored.length?1:0.25,SourceSection:[...new Set(document.lines.filter(l=>matches(l.text,s).length).map(l=>l.section))],Evidence:evidence.map(e=>({line:e.line,quote:e.quote,Organization:e.block.Organization,StartDate:e.block.StartDate,EndDate:e.block.EndDate})),Required:jdInfo.required.includes(s.id),Preferred:jdInfo.preferred.includes(s.id),full:s.full,acronym:s.acronym,dual:!s.full||(has(text,s.full)&&has(text,s.acronym))};
   });
   const matched=skills.filter(s=>jdInfo.all.includes(s.TaxonomyID)),requiredMatched=skills.filter(s=>s.Required),anchoredMatched=matched.filter(s=>!s.IsOrphanSkill);
   const dualSkills=SKILLS.filter(s=>s.full&&jdInfo.all.includes(s.id));
   const dualAudit=dualSkills.map(s=>({name:s.name,full:s.full,acronym:s.acronym,hasFull:has(text,s.full),hasAcronym:has(text,s.acronym),replacement:`${s.full} (${s.acronym}${s.name==='GD&T'?', ASME Y14.5':''})`}));
   const dualPassed=dualAudit.filter(s=>s.hasFull&&s.hasAcronym).length;
-  const bullets=blocks.flatMap(b=>b.Evidence.map(l=>({...l,...impactElements(l.text),Organization:b.Organization}))),impact=ratio(bullets.filter(b=>b.complete).length,bullets.length);
+  const bullets=blocks.flatMap(b=>b.Evidence.map(l=>({...l,...impactElements(l.text,domain),Organization:b.Organization}))),impact=ratio(bullets.filter(b=>b.complete).length,bullets.length);
   const educationText=document.zones.Education.map(l=>l.text).join('\n');
-  const degreeOK=/B\.?\s*(Tech|E)\.?|Bachelor(?:\s+of)?\s+(?:Technology|Engineering)/i.test(educationText)&&(!['aero','ev','uav','robotics'].includes(domain)||/Mechanical|Aerospace|Mechatronics|Automotive/i.test(educationText));
+  const degreeOK=jdInfo.broadCareer?/\b(?:B\.?\s?(?:Tech|E|Sc|A)\.?|Bachelor|M\.?\s?(?:Tech|Sc|A)\.?|Master|Diploma)\b/i.test(educationText):/B\.?\s*(Tech|E)\.?|Bachelor(?:\s+of)?\s+(?:Technology|Engineering)/i.test(educationText)&&/Mechanical|Aerospace|Mechatronics|Automotive/i.test(educationText);
   const gradYears=[...educationText.matchAll(/\b(20\d{2})\b/g)].map(m=>m[1]);
   const cgpa=educationText.match(/(?:CGPA|GPA)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/i);
   const headerTitle=document.zones.ContactHeader.slice(1,6).filter(l=>!emailRe.test(l.text)&&!phoneRe.test(l.text)&&!/https?:|www\./i.test(l.text)&&!(contact.Location&&l.text.includes(contact.Location))).map(l=>l.text).join('\n');
@@ -190,9 +220,9 @@ export function analyze({text,jd,domain='aero',extraction={},application=DEFAULT
   const graduationMet=!jdInfo.graduationYears.length||gradYears.some(year=>jdInfo.graduationYears.includes(year));
   const basicMet=jdInfo.required.length>0&&minCoverage===1&&(!jdInfo.degreeRequired||degreeOK)&&graduationMet&&totalMonths>=jdInfo.minimumExperience*12;
   const grade=basicMet?(preferredCoverage>=0.5?'A':'B'):minCoverage>=0.5?'C':'D';
-  const criteria=evaluateCriteria(customCriteria?.filter(c=>c.trim()).slice(0,5)||defaultCriteria(jdInfo),document,blocks);
+  const criteria=evaluateCriteria(customCriteria?.filter(c=>c.trim()).slice(0,5)||defaultCriteria(jdInfo),document,blocks,domain);
   const rubric=ratio(criteria.reduce((n,c)=>n+c.coverage,0),criteria.length);
-  const roleAlignment=ratio(bullets.filter(b=>SKILLS.some(s=>s.domains.includes(domain)&&matches(b.text,s).length)).length,bullets.length);
+  const roleAlignment=ratio(bullets.filter(b=>SKILLS.some(s=>jdInfo.all.includes(s.id)&&matches(b.text,s).length&&!negativeEvidence(b.text,s))).length,bullets.length);
   const certificationText=document.zones.Certifications_Publications.map(l=>l.text).join('\n');
   const certificationMatch=ratio(SKILLS.filter(s=>jdInfo.all.includes(s.id)&&matches(certificationText,s).length).length,jdInfo.all.length);
   const contextualCoverage=ratio(matched.reduce((n,s)=>n+s.ContextualWeight,0),jdInfo.all.length);
@@ -222,16 +252,16 @@ export function analyze({text,jd,domain='aero',extraction={},application=DEFAULT
   ];
   const sub=(name,earned,max,explanation)=>({name,earned:rounded(Math.max(0,Math.min(max,earned))),max,explanation});
   const pillars=[
-    {name:'Parser & layout integrity',short:'Parser integrity',max:20,items:[sub('Single-column linear flow',extraction.collision?0:6,6,extraction.geometryVerified?(extraction.collision?'Coordinate analysis detected a narrow or interleaved column flow.':'No column collision detected in the extracted coordinates.'):'Provisional: plain text / DOCX does not prove PDF page geometry.'),sub('Contact & link parseability',contactCount,5,`${contactCount}/5: email, Indian mobile, city/state, LinkedIn and portfolio in the main body.`),sub('Canonical section zoning',zonesCount,4,`${zonesCount}/4 canonical sections detected.`),sub('Date & duration parseability',3*dateCoverage,3,`${blocks.filter(b=>b.DateValid).length}/${blocks.length} role/project blocks have valid month ranges.`),sub('Tables, textboxes & skill bars',structuredRisk?0:2,2,structuredRisk?'A table, floating textbox or proficiency meter was detected.':'No supported structure trap detected; visual tables in PDFs remain heuristic.')]},
-    {name:'Contextual skill anchoring',short:'Skill anchoring',max:25,items:[sub('Required JD skill coverage',10*ratio(requiredMatched.length,jdInfo.required.length),10,`${requiredMatched.length}/${jdInfo.required.length} required ontology concepts found; unknown JD terms need custom criteria.`),sub('Anchored vs. orphan skill ratio',10*ratio(anchoredMatched.length,matched.length),10,`10 × ${anchoredMatched.length}/${matched.length||0} matched JD skills with >0 months. Orphan mentions carry 0.25 contextual weight in the separate Zia model.`),sub('Quantified engineering impact',5*impact,5,`${bullets.filter(b=>b.complete).length}/${bullets.length} bullets include action + tool + physical subsystem + metric with units.`)]},
-    {name:'Recruiter searchability',short:'Searchability',max:25,items:[sub('Generated Boolean query',search.passed?10:0,10,search.passed?'All generated AND clauses pass.':'At least one AND clause fails; use the query lab to inspect.'),sub('Acronym + full phrase',10*ratio(dualPassed,dualSkills.length),10,`${dualPassed}/${dualSkills.length} JD dual-token concepts are complete.`),sub('Headline & domain mirroring',2.5*Number(titleMatch)+2.5*headlineCoverage,5,`Exact target title: ${titleMatch?'yes':'no'}. Top-token coverage: ${Math.round(headlineCoverage*100)}%.`)]},
-    {name:'Enterprise & startup rubric',short:'Recruiter rubric',max:15,items:[sub('HiredScore-style simulation',({A:5,B:3.5,C:1.5,D:0})[grade],5,`Simulated grade ${grade}. Basic requirements need dated skill evidence and the configured education/experience floor.`),sub('Ashby-style cited evidence',5*rubric,5,`${criteria.filter(c=>c.status==='Met').length}/${criteria.length} criteria met; only extracted verbatim evidence counts.`),sub('Zia / Kula alignment model',5*zia/100,5,`App-defined 45% skills + 25% project alignment + 20% education + 10% keywords/certifications = ${zia}%.`)]},
+    {name:'Parser & layout integrity',short:'Parser integrity',max:20,items:[sub('Single-column linear flow',extraction.collision?0:6,6,extraction.geometryVerified?(extraction.collision?'Coordinate analysis detected a narrow or interleaved column flow.':'No column collision detected in the extracted coordinates.'):'Provisional: plain text / DOCX does not prove PDF page geometry.'),sub('Contact & link parseability',contactCount,5,`${contactCount}/5: email, Indian mobile, city/state, LinkedIn and portfolio in the main body.`),sub('Canonical section zoning',zonesCount,4,`${zonesCount}/4 canonical sections detected.`),sub('Date & duration parseability',3*dateCoverage,3,`${blocks.filter(b=>b.DateValid).length}/${blocks.length} role/project blocks have valid dated ranges. Year-only dates support context without contributing exact months.`),sub('Tables, textboxes & skill bars',structuredRisk?0:2,2,structuredRisk?'A table, floating textbox or proficiency meter was detected.':'No supported structure trap detected; visual tables in PDFs remain heuristic.')]},
+    {name:'Contextual skill anchoring',short:'Skill anchoring',max:25,items:[sub('Required JD skill coverage',10*ratio(requiredMatched.length,jdInfo.required.length),10,`${requiredMatched.length}/${jdInfo.required.length} required ontology concepts found; unknown JD terms need custom criteria.`),sub('Anchored vs. orphan skill ratio',10*ratio(anchoredMatched.length,matched.length),10,`10 × ${anchoredMatched.length}/${matched.length||0} matched JD skills with dated evidence. Orphan mentions carry 0.25 contextual weight in the separate Zia model.`),sub(jdInfo.broadCareer?'Measured project impact':'Quantified engineering impact',5*impact,5,`${bullets.filter(b=>b.complete).length}/${bullets.length} bullets include action + ${jdInfo.broadCareer?'recognized skill + deliverable':'tool + physical subsystem'} + metric with units.`)]},
+    {name:'Recruiter searchability',short:'Searchability',max:25,items:[sub('Generated Boolean query',search.passed?10:0,10,search.passed?'All generated AND clauses pass.':'At least one AND clause fails; use the query lab to inspect.'),sub('Acronym + full phrase',dualSkills.length?10*ratio(dualPassed,dualSkills.length):10,10,dualSkills.length?`${dualPassed}/${dualSkills.length} JD dual-token concepts are complete.`:'No full phrase/acronym pairs are required by this job description.'),sub('Headline & domain mirroring',2.5*Number(titleMatch)+2.5*headlineCoverage,5,`Exact target title: ${titleMatch?'yes':'no'}. Top-token coverage: ${Math.round(headlineCoverage*100)}%.`)]},
+    {name:'Enterprise & startup rubric',short:'Recruiter rubric',max:15,items:[sub('HiredScore-style simulation',({A:5,B:3.5,C:1.5,D:0})[grade],5,`Simulated grade ${grade}. Basic requirements need dated skill evidence and the configured education/experience floor.`),sub('Ashby-style cited evidence',5*rubric,5,`${criteria.filter(c=>c.status==='Met').length}/${criteria.length} criteria met; only extracted verbatim evidence counts.`),sub('Zia alignment model',5*zia/100,5,`App-defined 45% skills + 25% project alignment + 20% education + 10% keywords/certifications = ${zia}%.`)]},
     {name:'Action checklist & application gate',short:'Application readiness',max:15,items:checklist.map(c=>sub(c.title,gate.passed&&c.pass?3:0,3,gate.passed?c.detail:'Configured fatal knockout detected. Application-readiness points are withheld until it is resolved.'))}
   ].map(p=>({...p,items:text.trim()?p.items:p.items.map(item=>({...item,earned:0,explanation:'No resume content supplied.'})),earned:text.trim()?rounded(p.items.reduce((n,s)=>n+s.earned,0)):0}));
   const total=rounded(pillars.reduce((n,p)=>n+p.earned,0));
   const warnings=[...gate.warnings];
   if(!jdInfo.required.length)warnings.push('No required engineering concepts were recognized in this JD. Add explicit recruiter criteria and review unfamiliar terms manually.');
-  if(!degreeOK)warnings.push('Education lacks an explicit eligible degree and engineering branch.');
+  if(!degreeOK)warnings.push(jdInfo.broadCareer?'Education lacks an explicit recognized degree.':'Education lacks an explicit eligible degree and engineering branch.');
   if(!cgpa)warnings.push('CGPA is missing an explicit /10 scale. Include it only if accurate and useful.');
   else if(Number(cgpa[2])!==10)warnings.push('CGPA uses a different scale. Do not invent a conversion; state the actual scale.');
   else if(Number(cgpa[1])<7)warnings.push('CGPA is below the illustrative 7/10 filter. Employer requirements vary.');

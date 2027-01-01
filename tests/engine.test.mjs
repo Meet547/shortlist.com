@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {analyze,normalizeDate,unionMonths,auditApplication,impactElements,upgradeBullet,outreachKit} from '../src/engine.js';
+import {analyze,normalizeDate,unionMonths,auditApplication,impactElements,upgradeBullet,outreachKit,extractJD} from '../src/engine.js';
 import {sampleResume,PRESETS,DEFAULT_APPLICATION} from '../src/data.js';
 import {evaluateQuery,highlightParts} from '../src/boolean.js';
 import {inspectGeometry} from '../src/geometry.js';
@@ -69,6 +69,16 @@ test('creative headers zone into Unclassified_Text',()=>{
 test('dual-token audit requires both explicit forms',()=>{
   const one=run('Candidate\nTECHNICAL SKILLS\nFEA');const two=run('Candidate\nTECHNICAL SKILLS\nFinite Element Analysis (FEA)');
   assert.equal(one.dualAudit.find(x=>x.name==='FEA').hasFull,false);assert.equal(two.dualAudit.find(x=>x.name==='FEA').hasFull,true);
+});
+test('broad career reviews do not lose points for nonexistent acronym pairs or use hardware criteria',()=>{
+  const text='Candidate\nEDUCATION\nB.Sc Computer Science\nPROJECTS\nAI Lab — Developer | Jan 2026 - Jul 2026\n- Built a model with Python for 500 documents.';
+  const r=run(text,{domain:'ai',jd:'AI Engineer\nRequired qualifications\n- Python experience.'});
+  const acronym=r.pillars.find(p=>p.short==='Searchability').items.find(item=>item.name==='Acronym + full phrase');
+  assert.equal(acronym.earned,10);
+  assert.match(acronym.explanation,/No full phrase/);
+  assert.ok(r.degreeOK);
+  assert.ok(r.bullets[0].complete);
+  assert.ok(r.criteria.every(item=>!item.criterion.includes('physical hardware')));
 });
 test('every Ashby-style evidence quote exists verbatim in the resume',()=>{
   const text=sampleResume('aero',true),r=run(text);for(const criterion of r.criteria)for(const e of criterion.evidence)assert.ok(text.includes(e.quote));
@@ -174,4 +184,51 @@ test('PDF upload extracts ordered text when streams only expose getReader',async
   } finally {
     await task.destroy();
   }
+});
+
+test('year-only role dates establish context without inventing exact experience months',()=>{
+  const assessed=run('Candidate\nPROJECTS\nExample Team — Mechanical Design Intern | 2024 – 2025\n- Designed a chassis in SOLIDWORKS.');
+  const found=skill(assessed,'SOLIDWORKS');
+  assert.equal(found.IsOrphanSkill,false);
+  assert.equal(found.MonthsOfExperience,0);
+  assert.equal(found.LastUsedDate,'2025');
+  assert.equal(assessed.blocks[0].DatePrecision,'year');
+  assert.equal(assessed.blocks[0].DateValid,true);
+});
+
+test('a single project year anchors its bullets without inventing a duration',()=>{
+  const assessed=run('Candidate\nPROJECTS\nBuilt a motor controller | 2026\n- Designed a controller in SOLIDWORKS.');
+  const found=skill(assessed,'SOLIDWORKS');
+  assert.equal(assessed.blocks[0].DateValid,true);
+  assert.equal(assessed.blocks[0].DatePrecision,'year');
+  assert.equal(assessed.blocks[0].DurationMonths,0);
+  assert.equal(found.IsOrphanSkill,false);
+  assert.equal(found.MonthsOfExperience,0);
+});
+
+test('an in-progress project year anchors evidence without inventing months',()=>{
+  const assessed=run('Candidate\nPROJECTS\nBuilding a controller | 2026 | In progress\n- Designing a controller in SOLIDWORKS.');
+  assert.equal(assessed.blocks[0].DateValid,true);
+  assert.equal(assessed.blocks[0].DatePrecision,'year');
+  assert.equal(assessed.blocks[0].DurationMonths,0);
+  assert.equal(skill(assessed,'SOLIDWORKS').IsOrphanSkill,false);
+});
+
+test('bare profile URLs in the contact header are recognized as clickable links',()=>{
+  const assessed=run('Candidate\nMumbai, Maharashtra | candidate@example.com | +91 9876543210\nlinkedin.com/in/candidate | github.com/candidate\nPROJECTS\nBuilt a controller | 2026\n- Designed a controller in SOLIDWORKS.');
+  assert.equal(assessed.pillars[0].items[1].earned,5);
+  assert.equal(assessed.contact.LinkedIn,'https://linkedin.com/in/candidate');
+  assert.equal(assessed.contact.Portfolio,'https://github.com/candidate');
+  assert.equal(assessed.contact.PortfolioInHeader,true);
+});
+
+test('prose job descriptions extract a role title and AI requirements',()=>{
+  const jd='We’re looking for an AI Engineer who can build intelligent systems.\nBuild LLM and RAG workflows with prompt engineering, API integrations, and workflow automation.\n2–5 years of experience.';
+  const info=extractJD(jd,'ai');
+  assert.equal(info.title,'AI Engineer');
+  assert.equal(extractJD('AI Engineer. Build AI tools and integrate APIs.','ai').title,'AI Engineer');
+  assert.equal(info.minimumExperience,2);
+  assert.ok(info.required.length>=5);
+  const assessed=run('Candidate\nPROJECTS\nAssistant | 2026\n- Built a RAG workflow using an LLM and prompt engineering.',{jd,domain:'ai'});
+  assert.ok(assessed.anchoredMatched.some(found=>found.CanonicalName==='Retrieval-Augmented Generation'));
 });

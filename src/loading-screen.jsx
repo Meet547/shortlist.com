@@ -1,5 +1,4 @@
 import React,{useEffect,useState} from 'react';
-import {ColorRibbons} from './color-ribbons.jsx';
 
 const HOLD_MS=4000;
 const REVEAL_MS=820;
@@ -8,7 +7,7 @@ export function LoadingScreen({message='Opening your workspace',opening=false,re
   return <div className={`loading-screen ${opening?'opening-curtain':'loading-screen-overlay'}`}
     data-revealing={revealing} role="status" aria-live="polite" aria-busy={!revealing}>
     <div className="loading-content">
-      <ColorRibbons/>
+      <div className="loading-bars" aria-hidden="true"><i/><i/><i/><i/></div>
       <strong>shortlist<span>.</span></strong>
       <p>{message}</p>
       <div className="loading-track" aria-hidden="true"><span/></div>
