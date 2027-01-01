@@ -35,3 +35,19 @@
 @media(max-width:660px) and (prefers-reduced-motion:no-preference){
   .footer-rail-panel[data-entered=true] .footer-rail-cell:nth-child(n+31):nth-child(-n+81):is(:nth-child(9n+5),:nth-child(9n+6),:nth-child(9n+7),:nth-child(9n+8),:nth-child(9n+9)){animation:footer-rail-wave 3.6s ease-in-out var(--rail-delay) 1 both}
 }
+
+/* The garden artwork is wider than mobile viewports. Keep it within the footer. */
+.footer-garden-panel{position:relative;isolation:isolate;overflow:hidden;border-radius:14px;background:#151316}
+.footer-garden-art{display:block;width:100%;height:auto;max-height:460px;object-fit:cover;object-position:center}
+.footer-garden-wordmark{position:absolute;z-index:1;top:clamp(20px,4vw,52px);left:clamp(20px,4vw,52px);font-size:clamp(46px,10vw,140px);line-height:1;letter-spacing:-.065em;font-weight:630}
+.footer-garden-bottom{position:relative;padding:clamp(18px,3vw,32px)}
+.footer-garden-links,.footer-garden-left,.footer-garden-right{display:flex;align-items:center;flex-wrap:wrap;gap:12px 22px}
+.footer-garden-links{justify-content:space-between}
+.footer-garden-links :is(a,button){color:inherit;font-size:14px;text-decoration:none;min-height:28px;display:inline-flex;align-items:center;padding:0}
+.footer-garden-links :is(a,button):hover{text-decoration:underline}
+.footer-garden-note{margin-top:18px;color:#d4cbd4;font-size:12px;line-height:1.6}
+@media(max-width:540px){
+  .footer-garden-links{align-items:flex-start;flex-direction:column}
+  .footer-garden-wordmark{font-size:clamp(38px,11vw,62px)}
+  .footer-garden-art{min-height:190px}
+}

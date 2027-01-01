@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "seo": {
+      "commit": "01644bec44bc62bc959a8206cfaa431a0e0d7cb9",
+      "computedHash": "02bdfe58b5503f17087fe3155b31cf38caeebe0175003701c3e6849f0f0669bb",
+      "skillPath": "skills/seo/SKILL.md",
+      "source": "iannuttall/seo",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

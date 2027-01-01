@@ -9,7 +9,7 @@ export default {
       "enabled": true
     },
     "assets": {
-      "notFoundHandling": "single-page-application",
+      "notFoundHandling": "none",
       "runWorkerFirst": ["/api/rewrite-resume", "/api/jobs"]
     },
     "env": {

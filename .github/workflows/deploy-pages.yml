@@ -36,6 +36,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
       - name: Verify public site
         run: |
-          curl --fail --silent --show-error --retry 5 --retry-delay 3 https://www.shortlist.work.gd/ | grep -q 'Private Resume Review | Shortlist'
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 https://www.shortlist.work.gd/ | grep -q 'Free Resume Review'
+          curl --fail --silent --show-error https://www.shortlist.work.gd/ats-resume-checker/ | grep -q 'Free ATS Resume Checker | Shortlist'
           curl --fail --silent --show-error https://www.shortlist.work.gd/robots.txt | grep -q '^User-agent: \*'
-          curl --fail --silent --show-error https://www.shortlist.work.gd/sitemap.xml | grep -q '<urlset'
+          curl --fail --silent --show-error https://www.shortlist.work.gd/sitemap.xml | grep -q 'https://www.shortlist.work.gd/ats-resume-checker/'

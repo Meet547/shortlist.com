@@ -1,14 +1,10 @@
 import {history,productScreen} from './lazy-screens.js';
+import {workspacePages} from './site-routes.js';
 import {preloadOnIntent} from './lazy-view.jsx';
 import {focusHeading,transitionView} from './view-transition.js';
 import React,{createContext,useCallback,useContext,useEffect,useRef,useState} from 'react';
 
 const Navigation=createContext(null);
-const pages={
-  '/':'Private Resume Review','/pricing':'Pricing','/login':'Log in','/signup':'Sign up',
-  '/forgot-password':'Reset password','/reset-password':'Choose a new password',
-  '/auth/confirm':'Confirm your email','/account':'Account','/history':'Review history'
-};
 const pathname=()=>window.location.pathname.replace(/\/$/,'')||'/';
 
 async function loadRoute(path){
@@ -59,7 +55,7 @@ export function SiteNavigation({children}){
   },[show]);
 
   useEffect(()=>{
-    document.title=`${pages[path]??'Page not found'} | Shortlist`;
+    document.title=`${workspacePages[path]??'Page not found'} | Shortlist`;
   },[path]);
 
   return <Navigation.Provider value={{path,navigate:show}}>{children}</Navigation.Provider>;

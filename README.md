@@ -205,3 +205,7 @@ Ideas still to explore: OCR, more disciplines, broader localization, stronger do
 Built by [Meet Pardeshi](https://github.com/Meet547). Licensed under [MIT](LICENSE). Third-party packages retain their own licenses; see [acknowledgments](docs/ACKNOWLEDGMENTS.md).
 
 [↑ Back to the top](#shortlist)
+
+### Public-page analytics
+
+Google Analytics measures opted-in visits to the public landing and resource pages. The integration uses a fixed allowlist of page titles and canonical URLs, excludes URL parameters and referrers, and does not send resume text. Enhanced measurement and advertising signals are disabled. Visitors can change their choice through Analytics settings. Google Analytics may take up to 48 hours to show initial data.

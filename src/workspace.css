@@ -19,10 +19,12 @@ main{padding-top:26px}
   margin-bottom: 22px;
 }
 .intro-copy { position: relative; z-index: 1; width: 100%; }
-.workspace-intro h1 { font-size: clamp(48px, 5.8vw, 82px); line-height: .93; letter-spacing: -.065em; font-weight: 590; }
+.workspace-intro h1 { font-size: clamp(48px, 5.8vw, 82px); line-height: 1.02; letter-spacing: -.035em; font-weight: 590; }
 .workspace-intro p { max-width: 350px; line-height: 1.5; margin: 18px 0; font-size: 15px; }
 .sample-link { display: inline-flex; align-items: center; gap: 12px; min-height:44px; padding: 6px 0; color: #fffaf7; border-bottom: 1px solid #918791; font-weight: 550; }
 .sample-link:focus-visible { outline-color: white; }
+.ats-guide-link { margin-left: 22px; text-decoration: none; }
+@media(max-width:540px){.ats-guide-link{display:flex;width:fit-content;margin-left:0;margin-top:6px}}
 .ribbons { position: absolute; inset: 0 5.5% 0 auto; width: 37%; display: flex; pointer-events: none; }
 .ribbon { flex: 1; position: relative; height: var(--length); overflow: hidden; border-radius: 0 0 100px 100px; background: var(--top); }
 .ribbon i { position: absolute; left: 0; right: 0; top: -15%; bottom: 0; border-radius: 100px 100px 0 0; background: linear-gradient(125deg, var(--a), transparent 80%), linear-gradient(168deg, var(--b), var(--c) 85%); }
