@@ -44,5 +44,8 @@
   "homepage": "https://github.com/Meet547/shortlist.com#readme",
   "engines": {
     "node": ">=22.13.0"
+  },
+  "overrides": {
+    "ws": "^8.23.4"
   }
 }
